@@ -6,13 +6,13 @@
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
     body {
-      margin: 0; padding: 20px;
+      margin: 0; padding: 18px;
       background: #0f1115; color: #e6edf3;
       user-select: none;
     }
     header {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 20px; border-bottom: 1px solid #262c36; padding-bottom: 12px;
+      margin-bottom: 16px; border-bottom: 1px solid #262c36; padding-bottom: 10px;
     }
     h1 { margin: 0; font-size: 18px; color: #00e5ff; letter-spacing: 1px; }
     select {
@@ -21,21 +21,32 @@
     }
     .card {
       background: #161b22; border: 1px solid #262c36;
-      border-radius: 10px; padding: 16px; margin-bottom: 16px;
+      border-radius: 10px; padding: 14px; margin-bottom: 14px;
     }
-    .card-title { font-size: 13px; color: #8b949e; margin-bottom: 12px; text-transform: uppercase; }
+    .card-title { font-size: 12px; color: #8b949e; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .stat-box { background: #0f1115; border: 1px solid #262c36; border-radius: 8px; padding: 8px 6px; }
+    .stat-label { font-size: 11px; color: #8b949e; }
+    .stat-value { font-size: 18px; font-weight: 700; color: #00e5ff; margin-top: 2px; }
+    .stat-sub { font-size: 11px; color: #c9d1d9; margin-top: 2px; }
     .btn-group { display: flex; gap: 10px; }
     button {
-      flex: 1; padding: 12px; border: 1px solid #30363d; border-radius: 8px;
+      flex: 1; padding: 10px; border: 1px solid #30363d; border-radius: 8px;
       background: #21262d; color: #e6edf3; font-weight: 600; cursor: pointer;
       transition: 0.15s;
     }
     button:hover { border-color: #00e5ff; }
     button.active { background: #00e5ff; color: #0f1115; border-color: #00e5ff; }
-    .slider-row { margin-bottom: 14px; }
-    .slider-header { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+    .slider-row { margin-bottom: 10px; }
+    .slider-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
     input[type="range"] { width: 100%; accent-color: #00e5ff; cursor: pointer; }
-    #status { font-size: 12px; color: #8b949e; text-align: center; margin-top: 8px; }
+    .rgb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .rgb-zone { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #8b949e; }
+    input[type="color"] {
+      width: 100%; height: 34px; border: 1px solid #30363d; border-radius: 6px;
+      background: #0f1115; cursor: pointer; padding: 2px;
+    }
+    #status { font-size: 12px; color: #8b949e; text-align: center; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -46,6 +57,27 @@
       <option value="en-US">English (US)</option>
     </select>
   </header>
+
+  <div class="card">
+    <div class="card-title" data-i18n="monitorTitle">Monitoramento</div>
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label">CPU</div>
+        <div class="stat-value" id="cpuTemp">--°C</div>
+        <div class="stat-sub" id="cpuRpm">-- RPM</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">GPU</div>
+        <div class="stat-value" id="gpuTemp">--°C</div>
+        <div class="stat-sub" id="gpuRpm">-- RPM</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label" data-i18n="sysLabel">Sistema</div>
+        <div class="stat-value" id="sysTemp">--°C</div>
+        <div class="stat-sub">WMI</div>
+      </div>
+    </div>
+  </div>
 
   <div class="card">
     <div class="card-title" data-i18n="modeTitle">Modo das Ventoinhas</div>
@@ -72,6 +104,32 @@
       <input type="range" id="gpuSlider" min="0" max="100" value="50">
     </div>
     <button id="btnApplyManual" style="width: 100%;" data-i18n="applyManual">Aplicar Manual</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title" data-i18n="rgbTitle">Teclado RGB (4 Zonas)</div>
+    <div class="rgb-grid">
+      <div class="rgb-zone">
+        <input type="color" id="zone1" value="#00e5ff">
+        <span data-i18n="zone1">Zona 1</span>
+      </div>
+      <div class="rgb-zone">
+        <input type="color" id="zone2" value="#00e5ff">
+        <span data-i18n="zone2">Zona 2</span>
+      </div>
+      <div class="rgb-zone">
+        <input type="color" id="zone3" value="#00e5ff">
+        <span data-i18n="zone3">Zona 3</span>
+      </div>
+      <div class="rgb-zone">
+        <input type="color" id="zone4" value="#00e5ff">
+        <span data-i18n="zone4">Zona 4</span>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button id="btnSyncRgb" data-i18n="syncRgb">Igualar Cores</button>
+      <button id="btnApplyRgb" data-i18n="applyRgb">Aplicar RGB</button>
+    </div>
   </div>
 
   <div id="status" data-i18n="ready">Pronto (WMI Direto)</div>
