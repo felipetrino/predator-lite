@@ -6,8 +6,14 @@ let mainWindow;
 let tray;
 let isQuitting = false;
 
-const trayIconBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAhSURBVDhPY/z//z8DJYCJgUIwasCoAaMGjBowagA1DQAA8g8D/436t3AAAAAASUVORK5CYII=';
-
+function getAppIcon() {
+  const iconPath = path.join(__dirname, 'assets', 'icon.png');
+  const icon = nativeImage.createFromPath(iconPath);
+  if (icon.isEmpty()) {
+    console.error('Icone vazio ou nao encontrado em:', iconPath);
+  }
+  return icon;
+}
 function runWmiCommand(psScript) {
   return new Promise((resolve, reject) => {
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
@@ -87,6 +93,7 @@ async function setRgbZones(zones) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
+    icon: getAppIcon(),
     width: 460,
     height: 700,
     resizable: false,
@@ -110,7 +117,8 @@ function createWindow() {
 }
 
 function createTray() {
-  const icon = nativeImage.createFromDataURL(trayIconBase64);
+  const appIcon = getAppIcon();
+  const icon = appIcon.isEmpty() ? appIcon : appIcon.resize({ width: 32, height: 32, quality: 'best' });
   tray = new Tray(icon);
   tray.setToolTip('PredatorLite');
 
@@ -126,6 +134,8 @@ function createTray() {
   tray.setContextMenu(contextMenu);
   tray.on('double-click', () => mainWindow.show());
 }
+
+app.setAppUserModelId('com.felipetrino.predatorlite');
 
 app.whenReady().then(() => {
   createWindow();

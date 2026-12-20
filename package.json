@@ -1,10 +1,11 @@
 {
   "name": "predator-lite",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Lightweight open-source alternative to PredatorSense for Acer Predator Helios 300 (PH315-52) using direct WMI: fan control, live temps/RPM, 4-zone RGB, and tray support.",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "electron-builder --win"
   },
   "repository": {
     "type": "git",
@@ -31,6 +32,39 @@
   "author": "Felipe Trino",
   "license": "GPL-3.0-or-later",
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.felipetrino.predatorlite",
+    "productName": "PredatorLite",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "renderer.js",
+      "package.json",
+      "LICENSE",
+      "assets/icon.png"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": true,
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    }
   }
 }

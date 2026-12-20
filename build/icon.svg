@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="cyanBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5CF5FF" />
+      <stop offset="50%" stop-color="#14DCFF" />
+      <stop offset="100%" stop-color="#00B8E6" />
+    </linearGradient>
+    <linearGradient id="shieldLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#232B31" />
+      <stop offset="100%" stop-color="#14191D" />
+    </linearGradient>
+    <linearGradient id="shieldRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2E3840" />
+      <stop offset="100%" stop-color="#1A2127" />
+    </linearGradient>
+    <linearGradient id="bezelLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A2025" />
+      <stop offset="100%" stop-color="#111519" />
+    </linearGradient>
+    <linearGradient id="bezelRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#242C33" />
+      <stop offset="100%" stop-color="#161C21" />
+    </linearGradient>
+    <radialGradient id="cavityGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#151C21" />
+      <stop offset="75%" stop-color="#0E1317" />
+      <stop offset="100%" stop-color="#080B0D" />
+    </radialGradient>
+    <linearGradient id="bladeMain" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00BCE6" />
+      <stop offset="55%" stop-color="#18E2FF" />
+      <stop offset="100%" stop-color="#4DF2FF" />
+    </linearGradient>
+    <linearGradient id="bladeHighlight" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5CF4FF" />
+      <stop offset="100%" stop-color="#B0FBFF" />
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8DF8FF" />
+      <stop offset="65%" stop-color="#1EE3FF" />
+      <stop offset="100%" stop-color="#00AED9" />
+    </radialGradient>
+  </defs>
+
+  <!-- Escudo externo (borda ciano) -->
+  <path d="M512 52 L898 256 L866 720 L512 968 L158 720 L126 256 Z" fill="url(#cyanBorder)" />
+
+  <!-- Base escura facetada -->
+  <path d="M512 68 L512 950 L172 712 L141 264 Z" fill="url(#shieldLeft)" />
+  <path d="M512 68 L883 264 L852 712 L512 950 Z" fill="url(#shieldRight)" />
+
+  <!-- Moldura interna chanfrada -->
+  <path d="M512 118 L512 898 L212 686 L184 292 Z" fill="url(#bezelLeft)" />
+  <path d="M512 118 L840 292 L812 686 L512 898 Z" fill="url(#bezelRight)" />
+  <path d="M512 118 L840 292 L812 686 L512 898 L212 686 L184 292 Z" fill="none" stroke="#0C1013" stroke-width="8" stroke-linejoin="miter" />
+
+  <!-- Recortes geométricos do escudo -->
+  <g stroke="#0D1216" stroke-width="7" stroke-linecap="round" opacity="0.8">
+    <line x1="258" y1="254" x2="314" y2="296" />
+    <line x1="766" y1="254" x2="710" y2="296" />
+    <line x1="268" y1="726" x2="322" y2="686" />
+    <line x1="756" y1="726" x2="702" y2="686" />
+  </g>
+
+  <!-- Cavidade circular da ventoinha -->
+  <circle cx="512" cy="512" r="292" fill="#0B0F12" />
+  <circle cx="512" cy="512" r="284" fill="url(#cavityGrad)" />
+
+  <!-- 6 pás da turbina -->
+  <g transform="translate(512 512)">
+    <g transform="rotate(0)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+    <g transform="rotate(60)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+    <g transform="rotate(120)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+    <g transform="rotate(180)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+    <g transform="rotate(240)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+    <g transform="rotate(300)">
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
+      <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 132 -210 68 -216 L 34 -154 L 14 -72 Z" fill="url(#bladeHighlight)" opacity="0.88" />
+    </g>
+  </g>
+
+  <!-- Cubo central com porca hexagonal -->
+  <circle cx="512" cy="512" r="88" fill="#0B0F12" />
+  <circle cx="512" cy="512" r="76" fill="#1CE3FF" />
+  <circle cx="512" cy="512" r="62" fill="#0F1418" />
+  <polygon points="512,462 555,487 555,537 512,562 469,537 469,487" fill="#232B31" stroke="#0C1013" stroke-width="5" stroke-linejoin="miter" />
+  <circle cx="512" cy="512" r="30" fill="url(#coreGlow)" />
+  <circle cx="512" cy="512" r="18" fill="#A6FAFF" opacity="0.65" />
+</svg>
