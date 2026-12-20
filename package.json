@@ -1,15 +1,35 @@
 {
-  "name": "predatorlite",
+  "name": "predator-lite",
   "version": "2.0.0",
-  "description": "Lightweight WMI fan controller for Acer Predator Helios 300",
+  "description": "Lightweight open-source alternative to PredatorSense for Acer Predator Helios 300 (PH315-52) using direct WMI: fan control, live temps/RPM, 4-zone RGB, and tray support.",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/felipetrino/predator-lite.git"
+  },
+  "homepage": "https://github.com/felipetrino/predator-lite#readme",
+  "bugs": {
+    "url": "https://github.com/felipetrino/predator-lite/issues"
+  },
+  "keywords": [
+    "acer",
+    "acer-predator",
+    "predator-helios-300",
+    "ph315-52",
+    "predatorsense",
+    "wmi",
+    "electron",
+    "fan-control",
+    "rgb-keyboard",
+    "hardware-monitoring",
+    "windows",
+    "open-source"
+  ],
+  "author": "Felipe Trino",
+  "license": "GPL-3.0-or-later",
   "devDependencies": {
     "electron": "^45.8.2"
   }

@@ -72,11 +72,14 @@ All calls target `root\WMI` → `AcerGamingFunction` via `Get-CimInstance` / `In
 
 ```text
 predator-lite/
-├── main.js          # Electron main process, tray, IPC handlers, WMI PowerShell calls
-├── preload.js       # Context-isolated bridge exposing predatorAPI
-├── index.html       # UI layout and styles
-├── renderer.js      # UI state, i18n (PT-BR/EN-US), polling loop, localStorage persistence
-├── package.json     # Scripts and Electron dependency
+├── main.js            # Electron main process, tray, IPC handlers, WMI PowerShell calls
+├── preload.js         # Context-isolated bridge exposing predatorAPI
+├── index.html         # UI layout and styles
+├── renderer.js        # UI state, i18n (PT-BR/EN-US), polling loop, localStorage persistence
+├── package.json       # Scripts, metadata, and Electron dependency
+├── package-lock.json  # Locked dependency tree
+├── LICENSE            # GNU General Public License v3.0
+├── README.md          # Bilingual documentation (EN / PT-BR)
 └── .gitignore
 ```
 
@@ -93,7 +96,7 @@ predator-lite/
 
 ### License
 
-No license file is currently included in this repository.
+Distributed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`). Modified versions and compiled builds that are distributed must remain under the same license with source code available.
 
 ---
 
@@ -163,11 +166,14 @@ Todas as chamadas usam `Get-CimInstance` / `Invoke-CimMethod` em `root\WMI` → 
 
 ```text
 predator-lite/
-├── main.js          # Processo principal Electron, tray, IPC e chamadas WMI via PowerShell
-├── preload.js       # Ponte segura (contextIsolation) expondo predatorAPI
-├── index.html       # Layout e estilos da interface
-├── renderer.js      # Estado da UI, traduções (PT-BR/EN-US), polling e localStorage
-├── package.json     # Scripts e dependência do Electron
+├── main.js            # Processo principal Electron, tray, IPC e chamadas WMI via PowerShell
+├── preload.js         # Ponte segura (contextIsolation) expondo predatorAPI
+├── index.html         # Layout e estilos da interface
+├── renderer.js        # Estado da UI, traduções (PT-BR/EN-US), polling e localStorage
+├── package.json       # Scripts, metadados e dependência do Electron
+├── package-lock.json  # Árvore de dependências travada
+├── LICENSE            # GNU General Public License v3.0
+├── README.md          # Documentação bilíngue (EN / PT-BR)
 └── .gitignore
 ```
 
@@ -184,4 +190,4 @@ predator-lite/
 
 ### Licença
 
-Nenhum arquivo de licença foi adicionado a este repositório até o momento.
+Distribuído sob a [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`). Versões modificadas e executáveis compilados que forem distribuídos devem permanecer sob a mesma licença, com o código-fonte disponível.
