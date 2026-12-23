@@ -125,7 +125,7 @@ predator-lite/
 
 ## Notes & Disclaimer
 
-- **Testing status:** CPU fan control, sensors, static RGB, the Wave effect and the keyboard timeout commands were tried on a `PH315-52`. GPU fan control, the fan curve, profiles, other effects and start with Windows still need hardware testing.
+- **Testing status:** CPU and GPU fan control, the fan curve, profiles, sensors, keyboard lighting, the keyboard timeout, sleep and start with Windows were tested on a `PH315-52` with PredatorSense disabled. Not every keyboard effect was tried, and the 90 °C protection was only tested with simulated temperatures.
 - **Battery charge limit:** Not included. `BatteryControl` reports no available functions on the tested `PH315-52` (BIOS `V1.12`).
 - **Fan curve and 90 °C protection:** They only work while the app is running.
 - **GPU RPM at idle:** `0 RPM` is expected when the GPU fan is stopped in Auto mode.
