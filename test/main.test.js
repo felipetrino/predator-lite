@@ -7,17 +7,17 @@ const root = path.join(__dirname, '..');
 const INSTALLED = 'C:\\Program Files\\PredatorLite\\PredatorLite.exe';
 
 // Carrega o main.js com um Electron falso: nao abre janela nem mexe no hardware
-function load({ exe = INSTALLED, saved = '{}', execFile = () => { throw new Error('PowerShell called'); } } = {}) {
+function load({ exe = INSTALLED, saved = '{}', execFile = () => { throw new Error('PowerShell called'); }, globalShortcut } = {}) {
   const paths = {};
   const app = {
     isPackaged: true, requestSingleInstanceLock: () => false, quit() {},
     getPath: () => 'C:\\fake', setPath: (key, value) => { paths[key] = value; }
   };
   const fakeFs = { mkdirSync() {}, readFileSync: () => saved, writeFileSync() {} };
-  const fakes = { electron: { app }, fs: fakeFs, child_process: { execFile } };
+  const fakes = { electron: { app, globalShortcut }, fs: fakeFs, child_process: { execFile } };
   const source = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
   const main = new Function('require', 'process', '__dirname', 'setTimeout',
-    `${source}\nreturn { setStartup, loadSettings, poll, setFan, setProfile, getSettings: () => settings };`
+    `${source}\nreturn { setStartup, loadSettings, poll, setFan, setProfile, remapButton, setButton, getSettings: () => settings };`
   )((name) => fakes[name] || require(name), { execPath: exe, argv: [], env: {} }, root, () => {});
   return { ...main, paths };
 }
@@ -35,13 +35,14 @@ test('start with Windows is refused outside Program Files', async () => {
 });
 
 test('settings drop unknown keys and invalid values', () => {
-  const main = load({ saved: JSON.stringify({ evil: 1, profile: 'x', kbTimeout: 'y', startWithWindows: 'z', fanMode: 'max' }) });
+  const main = load({ saved: JSON.stringify({ evil: 1, profile: 'x', kbTimeout: 'y', startWithWindows: 'z', predatorButton: 1, fanMode: 'max' }) });
   main.loadSettings();
   const settings = main.getSettings();
   assert.equal('evil' in settings, false);
   assert.equal(settings.profile, 'custom');
   assert.equal(settings.kbTimeout, null);
   assert.equal(settings.startWithWindows, false);
+  assert.equal(settings.predatorButton, false);
   assert.equal(settings.fanMode, 'max');
 });
 
@@ -102,4 +103,47 @@ test('profiles use their own curve and keep the custom one', async () => {
   assert.deepEqual(getSettings().curve, own);
   assert.equal(await at(70, () => setProfile('game')), '80/80');
   assert.equal(await at(70, () => setFan({ mode: 'curve', curve: own })), '75/75');
+});
+
+const HEADER = [0, 0, 0, 0, 0, 0, 0, 0];
+const BUTTON = [0x76, 0, 0x75, 0xE0];
+const CAPS_TO_CTRL = [0x1D, 0, 0x3A, 0];
+const END = [0, 0, 0, 0];
+
+test('button remap keeps the other keys the user changed', () => {
+  const { remapButton } = load();
+  const alone = [...HEADER, 2, 0, 0, 0, ...BUTTON, ...END];
+  const both = [...HEADER, 3, 0, 0, 0, ...CAPS_TO_CTRL, ...BUTTON, ...END];
+  const other = [...HEADER, 2, 0, 0, 0, ...CAPS_TO_CTRL, ...END];
+  assert.deepEqual(remapButton([], true), alone);
+  assert.deepEqual(remapButton(alone, true), alone);
+  assert.deepEqual(remapButton(alone, false), []);
+  assert.deepEqual(remapButton([], false), []);
+  assert.deepEqual(remapButton(other, true), both);
+  assert.deepEqual(remapButton(both, false), other);
+  // Outro programa ja usa o botao: ligar substitui, desligar nao mexe
+  const foreign = [...HEADER, 2, 0, 0, 0, 0x64, 0, 0x75, 0xE0, ...END];
+  assert.deepEqual(remapButton(foreign, true), alone);
+  assert.deepEqual(remapButton(foreign, false), foreign);
+  assert.throws(() => remapButton([1, 2, 3], true));
+  assert.throws(() => remapButton([...HEADER, 9, 0, 0, 0, ...END], true));
+});
+
+test('button option is only saved when Windows accepts it', async () => {
+  let fail = false;
+  const keys = new Set();
+  const globalShortcut = { register: (key) => !!keys.add(key), unregister: (key) => keys.delete(key), isRegistered: (key) => keys.has(key) };
+  const execFile = (file, args, options, done) => (fail ? done(new Error('denied'), '', 'denied') : done(null, '', ''));
+  const { setButton, getSettings } = load({ execFile, globalShortcut });
+  fail = true;
+  await assert.rejects(setButton(true), (err) => /denied/.test(err));
+  assert.equal(getSettings().predatorButton, false);
+  assert.equal(keys.size, 0);
+  fail = false;
+  await setButton(true);
+  assert.equal(getSettings().predatorButton, true);
+  assert.deepEqual([...keys], ['F24']);
+  await setButton(false);
+  assert.equal(getSettings().predatorButton, false);
+  assert.equal(keys.size, 0);
 });

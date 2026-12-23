@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, powerMonitor, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -24,6 +24,9 @@ const CURVE_TEMPS = [50, 60, 70, 80];
 const CRITICAL_TEMP = 90;   // acima disso: Max
 const RECOVER_TEMP = 85;    // volta para a curva abaixo disso
 const TASK_NAME = 'PredatorLite';
+const BUTTON_KEY = 'F24';
+const BUTTON_SCAN = 0xE075;  // codigo do botao do PredatorSense no PH315-52
+const F24_SCAN = 0x76;
 const EFFECTS = { static: 0, breath: 1, neon: 2, wave: 3, shifting: 4, zoom: 5 };
 
 // Perfis prontos. A 85 graus a curva chega a 100% em todos.
@@ -40,7 +43,8 @@ const DEFAULTS = {
   curve: [30, 45, 65, 85],
   lighting: null,        // null = nao mexer no teclado
   kbTimeout: null,       // null = nao mexer
-  startWithWindows: false
+  startWithWindows: false,
+  predatorButton: false
 };
 
 // So administradores podem alterar o que esta em Program Files
@@ -92,6 +96,7 @@ function loadSettings() {
   if (settings.profile !== 'custom' && !Object.hasOwn(PROFILES, settings.profile)) settings.profile = 'custom';
   if (typeof settings.kbTimeout !== 'boolean') settings.kbTimeout = null;
   settings.startWithWindows = settings.startWithWindows === true;
+  settings.predatorButton = settings.predatorButton === true;
   if (!isCurve(settings.curve)) settings.curve = [...DEFAULTS.curve];
   if (!isSpeed(settings.manual?.cpu) || !isSpeed(settings.manual?.gpu)) settings.manual = { ...DEFAULTS.manual };
   if (!isLighting(settings.lighting)) settings.lighting = null;
@@ -395,6 +400,61 @@ async function setStartup(enabled) {
   saveSettings();
 }
 
+/* ---------- Botao do PredatorSense ---------- */
+
+// O Windows troca o codigo do botao por F24 (Scancode Map), uma tecla que o app consegue registrar.
+// Formato: 8 bytes zerados, quantidade de entradas, entradas (novo, original) e uma entrada final zerada.
+function remapButton(bytes, enabled) {
+  const map = Buffer.from(bytes);
+  const entries = [];
+  if (map.length) {
+    const count = map.length >= 16 ? map.readUInt32LE(8) : 0;
+    if (count < 1 || map.length < 12 + count * 4) throw 'Windows has an unknown key remap. Nothing was changed';
+    for (let i = 0; i < count - 1; i++) entries.push(map.readUInt32LE(12 + i * 4));
+  }
+  const ours = ((BUTTON_SCAN << 16) | F24_SCAN) >>> 0;
+  const kept = entries.filter((e) => (enabled ? e >>> 16 !== BUTTON_SCAN : e !== ours));
+  if (enabled) kept.push(ours);
+  if (!kept.length) return [];
+  const out = Buffer.alloc(16 + kept.length * 4);
+  out.writeUInt32LE(kept.length + 1, 8);
+  kept.forEach((e, i) => out.writeUInt32LE(e, 12 + i * 4));
+  return [...out];
+}
+
+function writeButton(enabled) {
+  const open = (write) =>
+    `$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout', $${write})`;
+  return enqueue(async () => {
+    const current = await runPowerShell(`${open(false)}; $key.GetValue('Scancode Map') -join ','`);
+    const next = remapButton(current ? current.split(',').map(Number) : [], enabled);
+    if (next.join() === current) return;
+    await runPowerShell(`${open(true)}; ${next.length
+      ? `$key.SetValue('Scancode Map', [byte[]](${next.join(',')}), 'Binary')`
+      : "$key.DeleteValue('Scancode Map', $false)"}`);
+  });
+}
+
+function listenButton(enabled) {
+  if (!enabled) return globalShortcut.unregister(BUTTON_KEY);
+  if (!globalShortcut.isRegistered(BUTTON_KEY) && !globalShortcut.register(BUTTON_KEY, showWindow)) {
+    throw 'Another program is already using the F24 key';
+  }
+}
+
+async function setButton(enabled) {
+  if (typeof enabled !== 'boolean') throw 'Invalid value';
+  listenButton(enabled);
+  try {
+    await writeButton(enabled);
+  } catch (err) {
+    listenButton(settings.predatorButton);
+    throw err;
+  }
+  settings.predatorButton = enabled;
+  saveSettings();
+}
+
 // Reaplica tudo ao abrir e ao voltar da suspensao
 async function applySaved() {
   const tasks = [];
@@ -505,11 +565,17 @@ function registerIpcHandlers() {
   handle('set-lighting', setLighting);
   handle('set-kb-timeout', setKbTimeout);
   handle('set-startup', setStartup);
+  handle('set-button', setButton);
 }
 
 protectUserData();
 
-if (!app.requestSingleInstanceLock()) {
+if (process.argv.includes('--remove-button')) {
+  // Chamado pelo desinstalador: devolve o botao ao normal, sem abrir janela
+  writeButton(false)
+    .catch((err) => console.error('Failed to restore the button:', err))
+    .finally(() => app.exit());
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // Sem o .exe, um ID proprio evita que o Windows use o icone do atalho da versao instalada
@@ -531,6 +597,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpcHandlers();
     createWindow();
     createTray();
+    try { listenButton(settings.predatorButton); } catch (err) { console.error(err); }
     powerMonitor.on('resume', () => applySaved());
     await applySaved();
     poll();
