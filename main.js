@@ -168,9 +168,12 @@ function writeFanSpeed(cpu, gpu) {
   ].join('\n')));
 }
 
+// A curva do perfil nao substitui a curva personalizada
+const activeCurve = () => PROFILES[settings.profile]?.curve || settings.curve;
+
 function interpolate(temp) {
   const temps = [...CURVE_TEMPS, RECOVER_TEMP];
-  const speeds = [...settings.curve, 100];
+  const speeds = [...activeCurve(), 100];
   if (temp <= temps[0]) return speeds[0];
   for (let i = 1; i < temps.length; i++) {
     if (temp <= temps[i]) {
@@ -180,6 +183,9 @@ function interpolate(temp) {
   }
   return 100;
 }
+
+// Curva e manual precisam da temperatura: acima de 90 graus passam para Max
+const needsTemperature = () => ['curve', 'manual'].includes(settings.fanMode);
 
 const resetCurveState = () => { curveState = { cpu: null, gpu: null, critical: false, failsafe: false }; };
 
@@ -191,8 +197,8 @@ async function curveFailsafe() {
   curveState.failsafe = true;
 }
 
-async function applyCurve(stats) {
-  if (settings.fanMode !== 'curve') return;
+async function regulateFans(stats) {
+  if (!needsTemperature()) return;
   const cpuTemp = stats?.cpuTemp;
   if (!(cpuTemp > 0)) return curveFailsafe();
   const gpuTemp = stats.gpuTemp > 0 ? stats.gpuTemp : cpuTemp;
@@ -207,10 +213,12 @@ async function applyCurve(stats) {
     return;
   }
 
-  const cpu = interpolate(cpuTemp);
-  const gpu = interpolate(gpuTemp);
-  // Sobe na hora; so desce se a diferenca for de 5% ou mais
-  const changed = (next, last) => last === null || next > last + 2 || next <= last - 5;
+  const manual = settings.fanMode === 'manual';
+  const cpu = manual ? settings.manual.cpu : interpolate(cpuTemp);
+  const gpu = manual ? settings.manual.gpu : interpolate(gpuTemp);
+  // A curva sobe na hora; so desce se a diferenca for de 5% ou mais
+  const changed = (next, last) =>
+    last === null || (manual ? next !== last : next > last + 2 || next <= last - 5);
   if (curveState.critical || curveState.failsafe || changed(cpu, curveState.cpu) || changed(gpu, curveState.gpu)) {
     await writeFanSpeed(cpu, gpu);
     curveState = { cpu, gpu, critical: false, failsafe: false };
@@ -219,10 +227,9 @@ async function applyCurve(stats) {
 
 async function applyFans() {
   resetCurveState();
-  if (settings.fanMode === 'manual') return writeFanSpeed(settings.manual.cpu, settings.manual.gpu);
   if (settings.fanMode === 'max') return writeFanMode(FAN_MAX);
   if (settings.fanMode === 'auto') return writeFanMode(FAN_AUTO);
-  return applyCurve(await readStats());
+  return regulateFans(await readStats());
 }
 
 async function setFan(next) {
@@ -248,10 +255,8 @@ async function setFan(next) {
 
 async function setProfile(name) {
   if (!Object.hasOwn(PROFILES, name)) throw 'Invalid profile';
-  const profile = PROFILES[name];
   settings.profile = name;
-  settings.fanMode = profile.mode;
-  if (profile.curve) settings.curve = [...profile.curve];
+  settings.fanMode = PROFILES[name].mode;
   saveSettings();
   await applyFans();
 }
@@ -280,10 +285,10 @@ function send(channel, data) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
 }
 
-// Le os sensores com a janela visivel ou com a curva ativa
+// Le os sensores com a janela visivel ou quando as ventoinhas dependem da temperatura
 async function poll() {
   const visible = mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized();
-  if (visible || settings.fanMode === 'curve') {
+  if (visible || needsTemperature()) {
     let stats = null;
     try {
       stats = await readStats();
@@ -295,9 +300,9 @@ async function poll() {
     history = history.filter((p) => now - p.t <= HISTORY_MS);
     send('stats', { stats, history });
     try {
-      await applyCurve(stats);
+      await regulateFans(stats);
     } catch (err) {
-      console.error('Failed to apply the curve:', err);
+      console.error('Failed to adjust the fans:', err);
     }
   }
   if (!isQuitting) pollTimer = setTimeout(poll, POLL_MS);

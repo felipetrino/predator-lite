@@ -40,7 +40,8 @@ function showSelection(s) {
   mark($('btnAuto'), s.fanMode === 'auto');
   mark($('btnMax'), s.fanMode === 'max');
   mark($('btnManual'), s.fanMode === 'manual');
-  mark($('btnCurve'), s.fanMode === 'curve');
+  // Os controles mostram a curva personalizada, nao a do perfil
+  mark($('btnCurve'), s.fanMode === 'curve' && s.profile === 'custom');
   $('kbTimeout').checked = s.kbTimeout === true;
   $('startup').checked = s.startWithWindows;
 }
@@ -144,10 +145,7 @@ document.querySelectorAll('[data-tab]').forEach((button) =>
   }));
 
 document.querySelectorAll('[data-profile]').forEach((button) =>
-  button.addEventListener('click', async () => {
-    await run(() => api.setProfile(button.dataset.profile));
-    fillControls((await api.getState()).settings);
-  }));
+  button.addEventListener('click', () => run(() => api.setProfile(button.dataset.profile))));
 
 document.querySelectorAll('input[type="range"]').forEach((i) => i.addEventListener('input', updateOutputs));
 $('effect').addEventListener('change', updateEffectFields);

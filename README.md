@@ -16,8 +16,8 @@ PredatorLite replaces the core day-to-day features of Acer PredatorSense without
 
 - **Fan profiles:** Silent, Balanced (Auto) and Game, also available from the tray.
 - **Fan modes:** Auto, Max (Turbo), manual speed (`30%`–`100%`) and a custom fan curve.
-- **Fan curve safety:** Reaches `100%` at 85 °C, switches to Max at 90 °C and returns to Auto if the CPU temperature cannot be read.
-- **Monitoring:** CPU, GPU and system temperatures, fan RPM and a 5-minute temperature graph. While the window is hidden, readings only run if the fan curve is active.
+- **Fan safety:** The fan curve reaches `100%` at 85 °C. The curve and manual speeds switch to Max at 90 °C and return to Auto if the CPU temperature cannot be read.
+- **Monitoring:** CPU, GPU and system temperatures, fan RPM and a 5-minute temperature graph. While the window is hidden, readings only run if the fan curve or manual speeds are active.
 - **Keyboard lighting:** Static (4 zones), Breathing, Neon, Wave, Shifting and Zoom, with brightness, speed and direction.
 - **Keyboard timeout:** Turn the 30-second idle backlight timeout on or off.
 - **Remembers your settings:** Fan and lighting choices are reapplied when the app opens and after sleep.
@@ -102,7 +102,7 @@ predator-lite/
 │   ├── icon.svg       # Vector icon used by electron-builder for Windows executables
 │   └── installer.nsh  # Removes the app data and startup task on uninstall
 ├── test/
-│   └── main.test.js   # Tests for the install location and settings rules (npm test)
+│   └── main.test.js   # Tests for the fan, install location and settings rules (npm test)
 ├── main.js            # Electron main process, tray, settings, fan curve, IPC and WMI calls
 ├── preload.js         # Context-isolated bridge exposing predatorAPI
 ├── index.html         # UI layout and Content Security Policy
@@ -127,7 +127,7 @@ predator-lite/
 
 - **Testing status:** CPU fan control, sensors, static RGB, the Wave effect and the keyboard timeout commands were tried on a `PH315-52`. GPU fan control, the fan curve, profiles, other effects and start with Windows still need hardware testing.
 - **Battery charge limit:** Not included. `BatteryControl` reports no available functions on the tested `PH315-52` (BIOS `V1.12`).
-- **Fan curve:** It only works while the app is running.
+- **Fan curve and 90 °C protection:** They only work while the app is running.
 - **GPU RPM at idle:** `0 RPM` is expected when the GPU fan is stopped in Auto mode.
 - **Auto restore limits:** Auto may not be restored if the process is killed, crashes, or Windows shuts down or logs off.
 - **Start with Windows:** Works only when the app is in `C:\Program Files`. If an earlier version was installed in another folder, uninstall it first and then install again. Uninstalling also removes the startup task.
