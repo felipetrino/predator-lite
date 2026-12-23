@@ -118,7 +118,7 @@ predator-lite/
 
 ## Changelog
 
-- **`v2.3.0`** — Added an option to open the app with the PredatorSense button.
+- **`v2.3.0`** — Added an option to open the app with the PredatorSense button, a custom curve mode with editing before activation, notices for heat protection and failed commands, keyboard shortcuts and support for Windows contrast themes; the app returns to the previous mode when the laptop refuses one.
 - **`v2.2.0`** — Added fan profiles, fan curve, temperature graph, keyboard effects, keyboard timeout switch, saved settings and start with Windows; fixed the GPU fan mode, which used the wrong bits in earlier versions; the interface is now English only. Security: removed the portable build, limited start with Windows to the installed version, moved app data to an administrator-only folder, isolated PowerShell from user environment variables and disabled unused Electron runtime options.
 - **`v2.1.0`** — Raised the manual fan minimum to `30%`; restores Auto on exit; syncs the window with tray mode changes; reports PowerShell errors and timeouts; serializes hardware commands and avoids overlapping sensor reads; shows `N/A` for unavailable readings; allows a single instance; added a Content Security Policy.
 - **`v2.0.1`** — Added custom hexagonal shield icon (`build/icon.svg` and `assets/icon.png`), fixed tray and taskbar/window icons (`getAppIcon()` and `AppUserModelId`), configured `electron-builder` for Windows portable and NSIS installer `.exe` builds (`requireAdministrator`), and added vibe-coding/AI-assistance disclosure.
