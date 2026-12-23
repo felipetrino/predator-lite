@@ -6,14 +6,7 @@ let mainWindow;
 let tray;
 let isQuitting = false;
 
-const powershellPath = path.join(
-  process.env.SystemRoot || 'C:\\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe'
-);
-
+const powershellPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 function getAppIcon() {
@@ -117,7 +110,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
     }
   });
 
