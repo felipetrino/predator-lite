@@ -44,6 +44,7 @@ function showSelection(s) {
   mark($('btnCurve'), s.fanMode === 'curve' && s.profile === 'custom');
   $('kbTimeout').checked = s.kbTimeout === true;
   $('startup').checked = s.startWithWindows;
+  $('predatorButton').checked = s.predatorButton;
 }
 
 function fillControls(s) {
@@ -170,6 +171,7 @@ $('btnSync').addEventListener('click', () => zoneInputs.forEach((i) => (i.value 
 $('btnRgb').addEventListener('click', () => run(() => api.setLighting(currentLighting())));
 $('kbTimeout').addEventListener('change', (e) => run(() => api.setKbTimeout(e.target.checked)));
 $('startup').addEventListener('change', (e) => run(() => api.setStartup(e.target.checked)));
+$('predatorButton').addEventListener('change', (e) => run(() => api.setButton(e.target.checked)));
 
 api.onStats(renderStats);
 api.onState(showSelection);

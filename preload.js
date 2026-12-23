@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('predatorAPI', {
   setLighting: (lighting) => ipcRenderer.invoke('set-lighting', lighting),
   setKbTimeout: (enabled) => ipcRenderer.invoke('set-kb-timeout', enabled),
   setStartup: (enabled) => ipcRenderer.invoke('set-startup', enabled),
+  setButton: (enabled) => ipcRenderer.invoke('set-button', enabled),
   onStats: (callback) => ipcRenderer.on('stats', (_, data) => callback(data)),
   onState: (callback) => ipcRenderer.on('state', (_, data) => callback(data))
 });
