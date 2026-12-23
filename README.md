@@ -100,7 +100,7 @@ predator-lite/
 │   └── icon.png       # PNG icon used for the system tray and window
 ├── build/
 │   ├── icon.svg       # Vector icon used by electron-builder for Windows executables
-│   └── installer.nsh  # Removes the app data and startup task on uninstall
+│   └── installer.nsh  # Refreshes shortcuts on update; removes app data and startup task on uninstall
 ├── test/
 │   └── main.test.js   # Tests for the fan, install location and settings rules (npm test)
 ├── main.js            # Electron main process, tray, settings, fan curve, IPC and WMI calls
