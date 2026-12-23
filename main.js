@@ -507,7 +507,8 @@ protectUserData();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.setAppUserModelId('com.felipetrino.predatorlite');
+  // Sem o .exe, um ID proprio evita que o Windows use o icone do atalho da versao instalada
+  app.setAppUserModelId(app.isPackaged ? 'com.felipetrino.predatorlite' : 'com.felipetrino.predatorlite.dev');
   app.on('second-instance', showWindow);
   app.on('before-quit', () => { isQuitting = true; clearTimeout(pollTimer); });
 
