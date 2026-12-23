@@ -1,0 +1,50 @@
+* { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+body {
+  margin: 0; padding: 18px;
+  background: #0f1115; color: #e6edf3;
+  user-select: none;
+}
+header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px; border-bottom: 1px solid #262c36; padding-bottom: 10px;
+}
+h1 { margin: 0; font-size: 18px; color: #00e5ff; letter-spacing: 1px; }
+select {
+  background: #1b2028; color: #e6edf3; border: 1px solid #30363d;
+  padding: 4px 8px; border-radius: 6px; cursor: pointer;
+}
+.card {
+  background: #161b22; border: 1px solid #262c36;
+  border-radius: 10px; padding: 14px; margin-bottom: 14px;
+}
+.card-title { font-size: 12px; color: #8b949e; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.stat-box { background: #0f1115; border: 1px solid #262c36; border-radius: 8px; padding: 8px 6px; }
+.stat-label { font-size: 11px; color: #8b949e; }
+.stat-value { font-size: 18px; font-weight: 700; color: #00e5ff; margin-top: 2px; }
+.stat-sub { font-size: 11px; color: #c9d1d9; margin-top: 2px; }
+.btn-group { display: flex; gap: 10px; }
+button {
+  flex: 1; padding: 10px; border: 1px solid #30363d; border-radius: 8px;
+  background: #21262d; color: #e6edf3; font-weight: 600; cursor: pointer;
+  transition: 0.15s;
+}
+button:hover { border-color: #00e5ff; }
+button.active { background: #00e5ff; color: #0f1115; border-color: #00e5ff; }
+input[type="range"] { width: 100%; accent-color: #00e5ff; cursor: pointer; }
+.rgb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+input[type="color"] {
+  width: 100%; height: 34px; border: 1px solid #30363d; border-radius: 6px;
+  background: #0f1115; cursor: pointer; padding: 2px;
+}
+#status { font-size: 12px; color: #8b949e; text-align: center; margin-top: 4px; }
+[hidden] { display: none !important; }
+.wide { width: 100%; margin-top: 8px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0 4px; }
+.row input[type="color"] { width: 90px; }
+.check { display: flex; gap: 10px; align-items: center; font-size: 13px; cursor: pointer; }
+.hint { font-size: 11px; color: #8b949e; margin-top: 6px; }
+.stat-label.cpu { color: #00e5ff; }
+.stat-label.gpu { color: #ffb547; }
+#graph { display: block; width: 100%; height: 90px; margin-top: 10px; background: #0f1115; border: 1px solid #262c36; border-radius: 8px; }

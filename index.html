@@ -1,138 +1,133 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
   <title>PredatorLite</title>
-  <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
-    body {
-      margin: 0; padding: 18px;
-      background: #0f1115; color: #e6edf3;
-      user-select: none;
-    }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 16px; border-bottom: 1px solid #262c36; padding-bottom: 10px;
-    }
-    h1 { margin: 0; font-size: 18px; color: #00e5ff; letter-spacing: 1px; }
-    select {
-      background: #1b2028; color: #e6edf3; border: 1px solid #30363d;
-      padding: 4px 8px; border-radius: 6px; cursor: pointer;
-    }
-    .card {
-      background: #161b22; border: 1px solid #262c36;
-      border-radius: 10px; padding: 14px; margin-bottom: 14px;
-    }
-    .card-title { font-size: 12px; color: #8b949e; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
-    .stat-box { background: #0f1115; border: 1px solid #262c36; border-radius: 8px; padding: 8px 6px; }
-    .stat-label { font-size: 11px; color: #8b949e; }
-    .stat-value { font-size: 18px; font-weight: 700; color: #00e5ff; margin-top: 2px; }
-    .stat-sub { font-size: 11px; color: #c9d1d9; margin-top: 2px; }
-    .btn-group { display: flex; gap: 10px; }
-    button {
-      flex: 1; padding: 10px; border: 1px solid #30363d; border-radius: 8px;
-      background: #21262d; color: #e6edf3; font-weight: 600; cursor: pointer;
-      transition: 0.15s;
-    }
-    button:hover { border-color: #00e5ff; }
-    button.active { background: #00e5ff; color: #0f1115; border-color: #00e5ff; }
-    .slider-row { margin-bottom: 10px; }
-    .slider-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
-    input[type="range"] { width: 100%; accent-color: #00e5ff; cursor: pointer; }
-    .rgb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-    .rgb-zone { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #8b949e; }
-    input[type="color"] {
-      width: 100%; height: 34px; border: 1px solid #30363d; border-radius: 6px;
-      background: #0f1115; cursor: pointer; padding: 2px;
-    }
-    #status { font-size: 12px; color: #8b949e; text-align: center; margin-top: 4px; }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header>
     <h1>PREDATOR LITE</h1>
-    <select id="langSelect">
-      <option value="pt-BR">Português (BR)</option>
-      <option value="en-US">English (US)</option>
-    </select>
   </header>
 
   <div class="card">
-    <div class="card-title" data-i18n="monitorTitle">Monitoramento</div>
     <div class="stats-grid">
       <div class="stat-box">
-        <div class="stat-label">CPU</div>
+        <div class="stat-label cpu">CPU</div>
         <div class="stat-value" id="cpuTemp">--°C</div>
         <div class="stat-sub" id="cpuRpm">-- RPM</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">GPU</div>
+        <div class="stat-label gpu">GPU</div>
         <div class="stat-value" id="gpuTemp">--°C</div>
         <div class="stat-sub" id="gpuRpm">-- RPM</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label" data-i18n="sysLabel">Sistema</div>
+        <div class="stat-label">System</div>
         <div class="stat-value" id="sysTemp">--°C</div>
         <div class="stat-sub">WMI</div>
       </div>
     </div>
+    <canvas id="graph" width="780" height="180"></canvas>
+    <div class="hint">Temperatures over the last 5 minutes</div>
   </div>
 
-  <div class="card">
-    <div class="card-title" data-i18n="modeTitle">Modo das Ventoinhas</div>
-    <div class="btn-group">
-      <button id="btnAuto" class="active" data-i18n="autoBtn">Auto</button>
-      <button id="btnMax" data-i18n="maxBtn">Max (Turbo)</button>
-    </div>
-  </div>
+  <nav class="tabs">
+    <button data-tab="fans" class="active">Fans</button>
+    <button data-tab="keyboard">Keyboard</button>
+    <button data-tab="system">System</button>
+  </nav>
 
-  <div class="card">
-    <div class="card-title" data-i18n="manualTitle">Controle Manual</div>
-    <div class="slider-row">
-      <div class="slider-header">
-        <span data-i18n="cpuFan">Ventoinha CPU</span>
-        <span id="cpuVal">50%</span>
+  <section id="tab-fans">
+    <div class="card">
+      <div class="card-title">Profiles</div>
+      <div class="btn-group">
+        <button data-profile="silent">Silent</button>
+        <button data-profile="balanced">Balanced</button>
+        <button data-profile="game">Game</button>
       </div>
-      <input type="range" id="cpuSlider" min="0" max="100" value="50">
     </div>
-    <div class="slider-row">
-      <div class="slider-header">
-        <span data-i18n="gpuFan">Ventoinha GPU</span>
-        <span id="gpuVal">50%</span>
+    <div class="card">
+      <div class="card-title">Fan Mode</div>
+      <div class="btn-group">
+        <button id="btnAuto">Auto</button>
+        <button id="btnMax">Max (Turbo)</button>
       </div>
-      <input type="range" id="gpuSlider" min="0" max="100" value="50">
     </div>
-    <button id="btnApplyManual" style="width: 100%;" data-i18n="applyManual">Aplicar Manual</button>
-  </div>
+    <div class="card">
+      <div class="card-title">Manual Control</div>
+      <label class="row"><span>CPU Fan</span><output for="cpuSlider"></output></label>
+      <input type="range" id="cpuSlider" min="30" max="100" value="50">
+      <label class="row"><span>GPU Fan</span><output for="gpuSlider"></output></label>
+      <input type="range" id="gpuSlider" min="30" max="100" value="50">
+      <button id="btnManual" class="wide">Apply Manual</button>
+    </div>
+    <div class="card">
+      <div class="card-title">Fan Curve</div>
+      <label class="row"><span>50 °C</span><output for="curve0"></output></label>
+      <input type="range" id="curve0" min="30" max="100">
+      <label class="row"><span>60 °C</span><output for="curve1"></output></label>
+      <input type="range" id="curve1" min="30" max="100">
+      <label class="row"><span>70 °C</span><output for="curve2"></output></label>
+      <input type="range" id="curve2" min="30" max="100">
+      <label class="row"><span>80 °C</span><output for="curve3"></output></label>
+      <input type="range" id="curve3" min="30" max="100">
+      <div class="hint">At 85 °C it reaches 100% and at 90 °C it switches to Max. Without sensor readings it returns to Auto.</div>
+      <button id="btnCurve" class="wide">Enable Curve</button>
+    </div>
+  </section>
 
-  <div class="card">
-    <div class="card-title" data-i18n="rgbTitle">Teclado RGB (4 Zonas)</div>
-    <div class="rgb-grid">
-      <div class="rgb-zone">
-        <input type="color" id="zone1" value="#00e5ff">
-        <span data-i18n="zone1">Zona 1</span>
+  <section id="tab-keyboard" hidden>
+    <div class="card">
+      <div class="card-title">Keyboard Lighting</div>
+      <label class="row"><span>Effect</span>
+        <select id="effect">
+          <option value="static">Static</option>
+          <option value="breath">Breathing</option>
+          <option value="neon">Neon</option>
+          <option value="wave">Wave</option>
+          <option value="shifting">Shifting</option>
+          <option value="zoom">Zoom</option>
+        </select>
+      </label>
+      <div id="zonesBox">
+        <div class="rgb-grid">
+          <input type="color" id="zone1" value="#00e5ff">
+          <input type="color" id="zone2" value="#00e5ff">
+          <input type="color" id="zone3" value="#00e5ff">
+          <input type="color" id="zone4" value="#00e5ff">
+        </div>
+        <button id="btnSync" class="wide">Sync Colors</button>
       </div>
-      <div class="rgb-zone">
-        <input type="color" id="zone2" value="#00e5ff">
-        <span data-i18n="zone2">Zona 2</span>
+      <label class="row" id="colorBox"><span>Color</span><input type="color" id="color" value="#00e5ff"></label>
+      <label class="row"><span>Brightness</span><output for="brightness"></output></label>
+      <input type="range" id="brightness" min="10" max="100" value="100">
+      <div id="motionBox">
+        <label class="row"><span>Speed</span><output for="speed"></output></label>
+        <input type="range" id="speed" min="1" max="9" value="5">
+        <label class="row" id="directionBox"><span>Direction</span>
+          <select id="direction">
+            <option value="1">Right → left</option>
+            <option value="2">Left → right</option>
+          </select>
+        </label>
       </div>
-      <div class="rgb-zone">
-        <input type="color" id="zone3" value="#00e5ff">
-        <span data-i18n="zone3">Zona 3</span>
-      </div>
-      <div class="rgb-zone">
-        <input type="color" id="zone4" value="#00e5ff">
-        <span data-i18n="zone4">Zona 4</span>
-      </div>
+      <button id="btnRgb" class="wide">Apply</button>
     </div>
-    <div class="btn-group">
-      <button id="btnSyncRgb" data-i18n="syncRgb">Igualar Cores</button>
-      <button id="btnApplyRgb" data-i18n="applyRgb">Aplicar RGB</button>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="kbTimeout"><span>Turn keyboard off after 30 s idle</span></label>
     </div>
-  </div>
+  </section>
 
-  <div id="status" data-i18n="ready">Pronto (WMI Direto)</div>
+  <section id="tab-system" hidden>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="startup"><span>Start with Windows (in the tray)</span></label>
+      <div class="hint">Works in the .exe build. If you move the portable file, enable it again.</div>
+    </div>
+  </section>
+
+  <div id="status">Ready (Direct WMI)</div>
 
   <script src="renderer.js"></script>
 </body>

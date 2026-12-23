@@ -1,67 +1,244 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, powerMonitor } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { execFile } = require('child_process');
-
-let mainWindow;
-let tray;
-let isQuitting = false;
 
 const powershellPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const FAN_AUTO = 1;
+const FAN_MAX = 2;
+const FAN_MANUAL = 3;
+const MIN_FAN_SPEED = 30;
+const WMI_TIMEOUT_MS = 10000;
+const POLL_MS = 3000;
+const HISTORY_MS = 5 * 60 * 1000;
+const CURVE_TEMPS = [50, 60, 70, 80];
+const CRITICAL_TEMP = 90;   // acima disso: Max
+const RECOVER_TEMP = 85;    // volta para a curva abaixo disso
+const TASK_NAME = 'PredatorLite';
+const EFFECTS = { static: 0, breath: 1, neon: 2, wave: 3, shifting: 4, zoom: 5 };
 
-function getAppIcon() {
-  const iconPath = path.join(__dirname, 'assets', 'icon.png');
-  const icon = nativeImage.createFromPath(iconPath);
-  if (icon.isEmpty()) {
-    console.error('Icone vazio ou nao encontrado em:', iconPath);
-  }
-  return icon;
+// Perfis prontos. A 85 graus a curva chega a 100% em todos.
+const PROFILES = {
+  silent: { mode: 'curve', curve: [30, 30, 45, 65] },
+  balanced: { mode: 'auto' },
+  game: { mode: 'curve', curve: [45, 60, 80, 100] }
+};
+
+const DEFAULTS = {
+  fanMode: 'auto',
+  profile: 'balanced',
+  manual: { cpu: 50, gpu: 50 },
+  curve: [30, 45, 65, 85],
+  lighting: null,        // null = nao mexer no teclado
+  kbTimeout: null,       // null = nao mexer
+  startWithWindows: false
+};
+
+let settings = structuredClone(DEFAULTS);
+let mainWindow;
+let tray;
+let isQuitting = false;
+let fansOverridden = false;
+let commandQueue = Promise.resolve();
+let history = [];
+let pollTimer = null;
+let curveState = { cpu: null, gpu: null, critical: false, failsafe: false };
+
+/* ---------- Configuracoes ---------- */
+
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+
+const isSpeed = (v) => Number.isInteger(v) && v >= MIN_FAN_SPEED && v <= 100;
+const isCurve = (c) =>
+  Array.isArray(c) && c.length === CURVE_TEMPS.length &&
+  c.every(isSpeed) && c.every((v, i) => i === 0 || v >= c[i - 1]);
+const isLighting = (l) =>
+  !!l && Object.hasOwn(EFFECTS, l.effect) &&
+  Array.isArray(l.zones) && l.zones.length === 4 && l.zones.every((h) => HEX_COLOR_REGEX.test(h)) &&
+  HEX_COLOR_REGEX.test(l.color) &&
+  Number.isInteger(l.speed) && l.speed >= 1 && l.speed <= 9 &&
+  Number.isInteger(l.brightness) && l.brightness >= 10 && l.brightness <= 100 &&
+  (l.direction === 1 || l.direction === 2);
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    settings = { ...structuredClone(DEFAULTS), ...saved };
+  } catch { /* primeira execucao ou arquivo corrompido */ }
+  if (!['auto', 'max', 'manual', 'curve'].includes(settings.fanMode)) settings.fanMode = 'auto';
+  if (!isCurve(settings.curve)) settings.curve = [...DEFAULTS.curve];
+  if (!isSpeed(settings.manual?.cpu) || !isSpeed(settings.manual?.gpu)) settings.manual = { ...DEFAULTS.manual };
+  if (!isLighting(settings.lighting)) settings.lighting = null;
 }
 
-function runWmiCommand(psScript) {
+function saveSettings() {
+  try {
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
+  } catch (err) {
+    console.error('Failed to save settings:', err);
+  }
+}
+
+/* ---------- PowerShell ---------- */
+
+function runPowerShell(psScript) {
   return new Promise((resolve, reject) => {
-    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+    const fullScript = `
+      $ErrorActionPreference = 'Stop'
+      $ProgressPreference = 'SilentlyContinue'
+      try {
+        ${psScript}
+      } catch {
+        [Console]::Error.WriteLine($_.Exception.Message)
+        exit 1
+      }
+    `;
+    const encoded = Buffer.from(fullScript, 'utf16le').toString('base64');
     execFile(
       powershellPath,
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { timeout: WMI_TIMEOUT_MS, windowsHide: true },
       (error, stdout, stderr) => {
-        if (error) return reject(stderr || error.message);
+        if (error) {
+          if (error.killed) return reject('WMI command timed out');
+          return reject(stderr.trim() || error.message);
+        }
         resolve(stdout.trim());
       }
     );
   });
 }
 
-async function setFanMode(mode) {
-  const cpuVal = (mode << 16) | 0x1;
-  const gpuVal = (mode << 16) | 0x8;
-  const script = `
-    $wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamingFunction
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanBehavior -Arguments @{ gmInput = [uint64]${cpuVal} } | Out-Null
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanBehavior -Arguments @{ gmInput = [uint64]${gpuVal} } | Out-Null
-  `;
-  return runWmiCommand(script);
+// Comandos de escrita rodam um de cada vez, na ordem em que chegam
+function enqueue(task) {
+  const result = commandQueue.then(task);
+  commandQueue = result.catch(() => {});
+  return result;
 }
 
-async function setFanSpeed(cpuPercent, gpuPercent) {
-  const cpuSpeedVal = (cpuPercent << 8) | 1;
-  const gpuSpeedVal = (gpuPercent << 8) | 4;
-  const script = `
-    $wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamingFunction
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanBehavior -Arguments @{ gmInput = [uint64]0x30001 } | Out-Null
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanBehavior -Arguments @{ gmInput = [uint64]0x30008 } | Out-Null
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanSpeed -Arguments @{ gmInput = [uint64]${cpuSpeedVal} } | Out-Null
-    Invoke-CimMethod -InputObject $wmi -MethodName SetGamingFanSpeed -Arguments @{ gmInput = [uint64]${gpuSpeedVal} } | Out-Null
-  `;
-  return runWmiCommand(script);
+const gaming = '$wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamingFunction';
+const call = (method, value) =>
+  `Invoke-CimMethod -InputObject $wmi -MethodName ${method} -Arguments @{ gmInput = ${value} } | Out-Null`;
+
+/* ---------- Ventoinhas ---------- */
+
+// Bits 0 e 3 escolhem CPU e GPU; o modo da CPU fica nos bits 16-17 e o da GPU nos bits 22-23.
+// Auto = 0x410009, Max = 0x820009, Manual = 0xC30009
+const fanBehavior = (mode) =>
+  call('SetGamingFanBehavior', `[uint64]${(mode << 22) | (mode << 16) | 0x9}`);
+
+function writeFanMode(mode) {
+  if (mode !== FAN_AUTO) fansOverridden = true;
+  return enqueue(() => runPowerShell([gaming, fanBehavior(mode)].join('\n')));
 }
 
-async function getSystemStats() {
+function writeFanSpeed(cpu, gpu) {
+  fansOverridden = true;
+  return enqueue(() => runPowerShell([
+    gaming,
+    fanBehavior(FAN_MANUAL),
+    call('SetGamingFanSpeed', `[uint64]${(cpu << 8) | 1}`),
+    call('SetGamingFanSpeed', `[uint64]${(gpu << 8) | 4}`)
+  ].join('\n')));
+}
+
+function interpolate(temp) {
+  const temps = [...CURVE_TEMPS, RECOVER_TEMP];
+  const speeds = [...settings.curve, 100];
+  if (temp <= temps[0]) return speeds[0];
+  for (let i = 1; i < temps.length; i++) {
+    if (temp <= temps[i]) {
+      const ratio = (temp - temps[i - 1]) / (temps[i] - temps[i - 1]);
+      return Math.round(speeds[i - 1] + ratio * (speeds[i] - speeds[i - 1]));
+    }
+  }
+  return 100;
+}
+
+const resetCurveState = () => { curveState = { cpu: null, gpu: null, critical: false, failsafe: false }; };
+
+// Sem leitura confiavel, devolve o controle ao firmware
+async function curveFailsafe() {
+  if (curveState.failsafe) return;
+  await writeFanMode(FAN_AUTO);
+  resetCurveState();
+  curveState.failsafe = true;
+}
+
+async function applyCurve(stats) {
+  if (settings.fanMode !== 'curve') return;
+  const cpuTemp = stats?.cpuTemp;
+  if (!(cpuTemp > 0)) return curveFailsafe();
+  const gpuTemp = stats.gpuTemp > 0 ? stats.gpuTemp : cpuTemp;
+  const hottest = Math.max(cpuTemp, gpuTemp);
+
+  if (hottest >= CRITICAL_TEMP || (curveState.critical && hottest > RECOVER_TEMP)) {
+    if (!curveState.critical) {
+      await writeFanMode(FAN_MAX);
+      resetCurveState();
+      curveState.critical = true;
+    }
+    return;
+  }
+
+  const cpu = interpolate(cpuTemp);
+  const gpu = interpolate(gpuTemp);
+  // Sobe na hora; so desce se a diferenca for de 5% ou mais
+  const changed = (next, last) => last === null || next > last + 2 || next <= last - 5;
+  if (curveState.critical || curveState.failsafe || changed(cpu, curveState.cpu) || changed(gpu, curveState.gpu)) {
+    await writeFanSpeed(cpu, gpu);
+    curveState = { cpu, gpu, critical: false, failsafe: false };
+  }
+}
+
+async function applyFans() {
+  resetCurveState();
+  if (settings.fanMode === 'manual') return writeFanSpeed(settings.manual.cpu, settings.manual.gpu);
+  if (settings.fanMode === 'max') return writeFanMode(FAN_MAX);
+  if (settings.fanMode === 'auto') return writeFanMode(FAN_AUTO);
+  return applyCurve(await readStats());
+}
+
+async function setFan(next) {
+  if (next.mode === 'manual') {
+    if (!isSpeed(next.cpu) || !isSpeed(next.gpu)) throw `Fan speed must be between ${MIN_FAN_SPEED} and 100`;
+    settings.manual = { cpu: next.cpu, gpu: next.gpu };
+    settings.profile = 'custom';
+  } else if (next.mode === 'curve') {
+    if (!isCurve(next.curve)) throw 'Invalid curve: values cannot decrease';
+    settings.curve = [...next.curve];
+    settings.profile = 'custom';
+  } else if (next.mode === 'auto') {
+    settings.profile = 'balanced';
+  } else if (next.mode === 'max') {
+    settings.profile = 'custom';
+  } else {
+    throw 'Invalid mode';
+  }
+  settings.fanMode = next.mode;
+  saveSettings();
+  await applyFans();
+}
+
+async function setProfile(name) {
+  if (!Object.hasOwn(PROFILES, name)) throw 'Invalid profile';
+  const profile = PROFILES[name];
+  settings.profile = name;
+  settings.fanMode = profile.mode;
+  if (profile.curve) settings.curve = [...profile.curve];
+  saveSettings();
+  await applyFans();
+}
+
+/* ---------- Sensores ---------- */
+
+async function readStats() {
   const script = `
-    $wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamingFunction
+    ${gaming}
     function Read-Sensor($id, $mask) {
       $r = Invoke-CimMethod -InputObject $wmi -MethodName GetGamingSysInfo -Arguments @{ gmInput = [uint32]$id }
-      if (($r.gmOutput -band 0xFF) -eq 0) { return (($r.gmOutput -shr 8) -band $mask) } else { return 0 }
+      if (($r.gmOutput -band 0xFF) -eq 0) { return (($r.gmOutput -shr 8) -band $mask) } else { return $null }
     }
     @{
       cpuTemp = Read-Sensor 0x101 0xFF
@@ -71,42 +248,156 @@ async function getSystemStats() {
       gpuRpm  = Read-Sensor 0x601 0xFFFF
     } | ConvertTo-Json -Compress
   `;
-  const out = await runWmiCommand(script);
-  return JSON.parse(out);
+  return JSON.parse(await runPowerShell(script));
 }
+
+function send(channel, data) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
+}
+
+// Le os sensores com a janela visivel ou com a curva ativa
+async function poll() {
+  const visible = mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized();
+  if (visible || settings.fanMode === 'curve') {
+    let stats = null;
+    try {
+      stats = await readStats();
+    } catch (err) {
+      console.error('Failed to read sensors:', err);
+    }
+    const now = Date.now();
+    if (stats) history.push({ t: now, cpu: stats.cpuTemp, gpu: stats.gpuTemp });
+    history = history.filter((p) => now - p.t <= HISTORY_MS);
+    send('stats', { stats, history });
+    try {
+      await applyCurve(stats);
+    } catch (err) {
+      console.error('Failed to apply the curve:', err);
+    }
+  }
+  if (!isQuitting) pollTimer = setTimeout(poll, POLL_MS);
+}
+
+/* ---------- Teclado ---------- */
 
 function hexToRgb(hex) {
-  const clean = hex.replace('#', '');
-  return {
-    r: parseInt(clean.slice(0, 2), 16),
-    g: parseInt(clean.slice(2, 4), 16),
-    b: parseInt(clean.slice(4, 6), 16)
-  };
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }
 
-async function setRgbZones(zones) {
-  const zoneIds = [1, 2, 4, 8];
-  const calls = zones.map((hex, idx) => {
-    const { r, g, b } = hexToRgb(hex);
-    const packed = (((b << 24) | (g << 16) | (r << 8) | zoneIds[idx]) >>> 0);
-    return `Invoke-CimMethod -InputObject $wmi -MethodName SetGamingRgbKb -Arguments @{ gmInput = [uint32]${packed} } | Out-Null`;
-  }).join('\n');
+function writeLighting(l) {
+  const mode = EFFECTS[l.effect];
+  const payload = new Array(16).fill(0);
+  payload[0] = mode;
+  payload[2] = l.brightness;
+  if (mode !== 0) {
+    const [r, g, b] = hexToRgb(l.color);
+    payload[1] = l.speed;
+    payload[3] = mode === 3 ? 8 : 0;
+    payload[4] = l.direction;
+    payload.splice(5, 3, r, g, b);
+    payload[9] = 1;
+  }
+  const lines = [gaming, call('SetGamingKBBacklight', `([byte[]](${payload.join(',')}))`)];
+  if (mode === 0) {
+    l.zones.forEach((hex, i) => {
+      const [r, g, b] = hexToRgb(hex);
+      const packed = ((b << 24) | (g << 16) | (r << 8) | (1 << i)) >>> 0;
+      lines.push(call('SetGamingRgbKb', `[uint32]${packed}`));
+    });
+  }
+  return enqueue(() => runPowerShell(lines.join('\n')));
+}
 
-  const script = `
-    $wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamingFunction
-    ${calls}
-  `;
-  return runWmiCommand(script);
+async function setLighting(lighting) {
+  if (!isLighting(lighting)) throw 'Invalid lighting';
+  await writeLighting(lighting);
+  settings.lighting = lighting;
+  saveSettings();
+}
+
+// Testado no PH315-52: para reativar, o byte do brilho precisa ir junto (0x1E6400088402).
+// Para desativar, o valor aceito e 0x88402.
+function writeKbTimeout(enabled) {
+  return enqueue(() => runPowerShell(`
+    $apge = Get-CimInstance -Namespace root\\WMI -ClassName APGeAction
+    function Read-Kb { (Invoke-CimMethod -InputObject $apge -MethodName GetFunction -Arguments @{ uiInput = [uint32]0x88401 }).uiOutput }
+    $value = [uint64]0x88402
+    if (${enabled ? '$true' : '$false'}) {
+      $brightness = [uint64](((Read-Kb) -shr 32) -band 0xFF)
+      if ($brightness -eq 0) { $brightness = [uint64]100 }
+      $value = [uint64]0x1E0000088402 -bor ($brightness -shl 32)
+    }
+    Invoke-CimMethod -InputObject $apge -MethodName SetFunction -Arguments @{ uiInput = $value } | Out-Null
+    Start-Sleep -Seconds 2
+    $on = (((Read-Kb) -shr 40) -band 0xFF) -ne 0
+    if ($on -ne ${enabled ? '$true' : '$false'}) { throw 'The firmware did not apply the keyboard setting' }
+  `));
+}
+
+async function setKbTimeout(enabled) {
+  if (typeof enabled !== 'boolean') throw 'Invalid value';
+  await writeKbTimeout(enabled);
+  settings.kbTimeout = enabled;
+  saveSettings();
+}
+
+/* ---------- Iniciar com o Windows ---------- */
+
+// O PowerShell tambem trata aspas tipograficas como aspas simples
+const psQuote = (s) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
+
+async function setStartup(enabled) {
+  if (typeof enabled !== 'boolean') throw 'Invalid value';
+  if (!app.isPackaged) throw 'Only available in the built .exe (npm run build)';
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const script = enabled
+    ? `
+      $user = "$env:USERDOMAIN\\$env:USERNAME"
+      $action = New-ScheduledTaskAction -Execute ${psQuote(exe)} -Argument '--hidden'
+      $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+      $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+      $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+      Register-ScheduledTask -TaskName '${TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $options -Force | Out-Null
+    `
+    : `Get-ScheduledTask | Where-Object TaskName -eq '${TASK_NAME}' | Unregister-ScheduledTask -Confirm:$false`;
+  await enqueue(() => runPowerShell(script));
+  settings.startWithWindows = enabled;
+  saveSettings();
+}
+
+// Reaplica tudo ao abrir e ao voltar da suspensao
+async function applySaved() {
+  const tasks = [];
+  if (settings.kbTimeout !== null) tasks.push(() => writeKbTimeout(settings.kbTimeout));
+  if (settings.lighting) tasks.push(() => writeLighting(settings.lighting));
+  if (settings.fanMode !== 'auto') tasks.push(applyFans);
+  for (const task of tasks) {
+    try { await task(); } catch (err) { console.error('Failed to reapply:', err); }
+  }
+}
+
+/* ---------- Janela e bandeja ---------- */
+
+function getAppIcon() {
+  return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+}
+
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 }
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     icon: getAppIcon(),
     width: 460,
-    height: 700,
+    height: 760,
     resizable: false,
     autoHideMenuBar: true,
     backgroundColor: '#0f1115',
+    show: !process.argv.includes('--hidden'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -114,9 +405,7 @@ function createWindow() {
       sandbox: true
     }
   });
-
   mainWindow.loadFile('index.html');
-
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
@@ -125,67 +414,92 @@ function createWindow() {
   });
 }
 
-function createTray() {
-  const appIcon = getAppIcon();
-  const icon = appIcon.isEmpty()
-    ? appIcon
-    : appIcon.resize({ width: 32, height: 32, quality: 'best' });
-
-  tray = new Tray(icon);
-  tray.setToolTip('PredatorLite');
-
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Abrir / Open', click: () => mainWindow.show() },
+function refreshTray() {
+  const item = (label, checked, action) => ({
+    label,
+    type: 'checkbox',
+    checked,
+    click: async () => {
+      try {
+        await action();
+      } catch (err) {
+        dialog.showErrorBox('PredatorLite', String(err));
+      }
+      publishState();
+    }
+  });
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open', click: showWindow },
     { type: 'separator' },
-    { label: 'Auto', click: () => setFanMode(1) },
-    { label: 'Max (Turbo)', click: () => setFanMode(2) },
+    item('Silent', settings.profile === 'silent', () => setProfile('silent')),
+    item('Balanced', settings.profile === 'balanced', () => setProfile('balanced')),
+    item('Game', settings.profile === 'game', () => setProfile('game')),
+    item('Max (Turbo)', settings.fanMode === 'max', () => setFan({ mode: 'max' })),
     { type: 'separator' },
-    { label: 'Sair / Exit', click: () => { isQuitting = true; app.quit(); } }
-  ]);
-
-  tray.setContextMenu(contextMenu);
-  tray.on('double-click', () => mainWindow.show());
+    { label: 'Exit', click: () => app.quit() }
+  ]));
 }
 
-app.setAppUserModelId('com.felipetrino.predatorlite');
+function createTray() {
+  const icon = getAppIcon();
+  tray = new Tray(icon.isEmpty() ? icon : icon.resize({ width: 32, height: 32, quality: 'best' }));
+  tray.setToolTip('PredatorLite');
+  tray.on('double-click', showWindow);
+  refreshTray();
+}
 
-app.whenReady().then(() => {
-  createWindow();
-  createTray();
-});
+function publishState() {
+  refreshTray();
+  send('state', settings);
+}
 
-ipcMain.handle('set-fan-mode', async (_, mode) => {
-  if (mode !== 1 && mode !== 2) {
-    return { ok: false, error: 'Invalid fan mode' };
-  }
-  try { await setFanMode(mode); return { ok: true }; }
-  catch (err) { return { ok: false, error: err }; }
-});
+/* ---------- IPC ---------- */
 
-ipcMain.handle('set-fan-speed', async (_, { cpu, gpu } = {}) => {
-  if (
-    !Number.isInteger(cpu) || cpu < 0 || cpu > 100 ||
-    !Number.isInteger(gpu) || gpu < 0 || gpu > 100
-  ) {
-    return { ok: false, error: 'Invalid fan speed' };
-  }
-  try { await setFanSpeed(cpu, gpu); return { ok: true }; }
-  catch (err) { return { ok: false, error: err }; }
-});
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (_, arg) => {
+    try {
+      await fn(arg);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    } finally {
+      publishState();
+    }
+  });
+}
 
-ipcMain.handle('get-stats', async () => {
-  try { return { ok: true, data: await getSystemStats() }; }
-  catch (err) { return { ok: false, error: err }; }
-});
+function registerIpcHandlers() {
+  ipcMain.handle('get-state', () => ({ settings, history }));
+  handle('set-fan', (next) => setFan(next || {}));
+  handle('set-profile', setProfile);
+  handle('set-lighting', setLighting);
+  handle('set-kb-timeout', setKbTimeout);
+  handle('set-startup', setStartup);
+}
 
-ipcMain.handle('set-rgb', async (_, zones) => {
-  if (
-    !Array.isArray(zones) ||
-    zones.length !== 4 ||
-    !zones.every((hex) => typeof hex === 'string' && HEX_COLOR_REGEX.test(hex))
-  ) {
-    return { ok: false, error: 'Invalid RGB zones' };
-  }
-  try { await setRgbZones(zones); return { ok: true }; }
-  catch (err) { return { ok: false, error: err }; }
-});
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.setAppUserModelId('com.felipetrino.predatorlite');
+  app.on('second-instance', showWindow);
+  app.on('before-quit', () => { isQuitting = true; clearTimeout(pollTimer); });
+
+  // Antes de encerrar, devolve as ventoinhas ao modo Auto (a escolha continua salva)
+  app.on('will-quit', (event) => {
+    if (!fansOverridden) return;
+    event.preventDefault();
+    writeFanMode(FAN_AUTO)
+      .catch((err) => console.error('Failed to restore Auto mode:', err))
+      .finally(() => { fansOverridden = false; app.quit(); });
+  });
+
+  app.whenReady().then(async () => {
+    loadSettings();
+    registerIpcHandlers();
+    createWindow();
+    createTray();
+    powerMonitor.on('resume', () => applySaved());
+    await applySaved();
+    poll();
+  });
+}
