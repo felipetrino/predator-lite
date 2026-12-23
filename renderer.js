@@ -1,177 +1,182 @@
-const translations = {
-  'pt-BR': {
-    monitorTitle: 'Monitoramento',
-    sysLabel: 'Sistema',
-    modeTitle: 'Modo das Ventoinhas',
-    autoBtn: 'Auto',
-    maxBtn: 'Max (Turbo)',
-    manualTitle: 'Controle Manual',
-    cpuFan: 'Ventoinha CPU',
-    gpuFan: 'Ventoinha GPU',
-    applyManual: 'Aplicar Manual',
-    rgbTitle: 'Teclado RGB (4 Zonas)',
-    zone1: 'Zona 1',
-    zone2: 'Zona 2',
-    zone3: 'Zona 3',
-    zone4: 'Zona 4',
-    syncRgb: 'Igualar Cores',
-    applyRgb: 'Aplicar RGB',
-    ready: 'Pronto (WMI Direto)',
-    applying: 'Aplicando...',
-    successAuto: 'Modo AUTO ativado.',
-    successMax: 'Modo MAX (Turbo) ativado.',
-    successManual: 'Velocidade manual aplicada.',
-    successRgb: 'Cores do teclado aplicadas.',
-    errorPrefix: 'Erro (rode como Admin): '
-  },
-  'en-US': {
-    monitorTitle: 'Monitoring',
-    sysLabel: 'System',
-    modeTitle: 'Fan Mode',
-    autoBtn: 'Auto',
-    maxBtn: 'Max (Turbo)',
-    manualTitle: 'Manual Control',
-    cpuFan: 'CPU Fan',
-    gpuFan: 'GPU Fan',
-    applyManual: 'Apply Manual',
-    rgbTitle: 'RGB Keyboard (4 Zones)',
-    zone1: 'Zone 1',
-    zone2: 'Zone 2',
-    zone3: 'Zone 3',
-    zone4: 'Zone 4',
-    syncRgb: 'Sync Colors',
-    applyRgb: 'Apply RGB',
-    ready: 'Ready (Direct WMI)',
-    applying: 'Applying...',
-    successAuto: 'AUTO mode enabled.',
-    successMax: 'MAX (Turbo) mode enabled.',
-    successManual: 'Manual fan speed applied.',
-    successRgb: 'Keyboard RGB applied.',
-    errorPrefix: 'Error (run as Admin): '
-  }
+const TEXT = {
+  applying: 'Applying...',
+  done: 'Applied.',
+  notAvailable: 'N/A',
+  errorPrefix: 'Error: '
 };
 
-let currentLang = localStorage.getItem('lang') || 'pt-BR';
+const $ = (id) => document.getElementById(id);
+const api = window.predatorAPI;
+const zoneInputs = ['zone1', 'zone2', 'zone3', 'zone4'].map($);
+const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name);
+const curveInputs = ['curve0', 'curve1', 'curve2', 'curve3'].map($);
 
-const langSelect = document.getElementById('langSelect');
-const btnAuto = document.getElementById('btnAuto');
-const btnMax = document.getElementById('btnMax');
-const btnApplyManual = document.getElementById('btnApplyManual');
-const cpuSlider = document.getElementById('cpuSlider');
-const gpuSlider = document.getElementById('gpuSlider');
-const cpuVal = document.getElementById('cpuVal');
-const gpuVal = document.getElementById('gpuVal');
-const statusEl = document.getElementById('status');
+function mark(button, on) {
+  button.classList.toggle('active', on);
+  button.setAttribute('aria-pressed', on);
+}
 
-const cpuTempEl = document.getElementById('cpuTemp');
-const gpuTempEl = document.getElementById('gpuTemp');
-const sysTempEl = document.getElementById('sysTemp');
-const cpuRpmEl = document.getElementById('cpuRpm');
-const gpuRpmEl = document.getElementById('gpuRpm');
-
-const zoneInputs = [
-  document.getElementById('zone1'),
-  document.getElementById('zone2'),
-  document.getElementById('zone3'),
-  document.getElementById('zone4')
-];
-const btnSyncRgb = document.getElementById('btnSyncRgb');
-const btnApplyRgb = document.getElementById('btnApplyRgb');
-
-function applyLanguage(lang) {
-  currentLang = lang;
-  localStorage.setItem('lang', lang);
-  langSelect.value = lang;
-  document.querySelectorAll('[data-i18n]').forEach((el) => {
-    const key = el.getAttribute('data-i18n');
-    if (translations[lang][key]) el.textContent = translations[lang][key];
+function updateOutputs() {
+  document.querySelectorAll('output[for]').forEach((out) => {
+    const id = out.getAttribute('for');
+    const { value, min, max } = $(id);
+    out.textContent = id === 'speed' ? value : `${value}%`;
+    $(id).style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`);
   });
 }
 
-function setActiveButton(activeBtn) {
-  [btnAuto, btnMax, btnApplyManual].forEach((b) => b.classList.remove('active'));
-  if (activeBtn) activeBtn.classList.add('active');
+function updateEffectFields() {
+  const effect = $('effect').value;
+  $('zonesBox').hidden = effect !== 'static';
+  $('colorBox').hidden = !['breath', 'shifting', 'zoom'].includes(effect);
+  $('motionBox').hidden = effect === 'static';
+  $('directionBox').hidden = !['wave', 'shifting'].includes(effect);
 }
 
-async function updateStats() {
-  if (document.hidden) return;
-  const res = await window.predatorAPI.getStats();
-  if (res.ok && res.data) {
-    cpuTempEl.textContent = `${res.data.cpuTemp}°C`;
-    gpuTempEl.textContent = `${res.data.gpuTemp}°C`;
-    sysTempEl.textContent = `${res.data.sysTemp}°C`;
-    cpuRpmEl.textContent = `${res.data.cpuRpm} RPM`;
-    gpuRpmEl.textContent = `${res.data.gpuRpm} RPM`;
-  }
+// Botoes e caixas acompanham o que esta salvo no processo principal
+function showSelection(s) {
+  document.querySelectorAll('[data-profile]').forEach((b) =>
+    mark(b, b.dataset.profile === s.profile));
+  mark($('btnAuto'), s.fanMode === 'auto');
+  mark($('btnMax'), s.fanMode === 'max');
+  mark($('btnManual'), s.fanMode === 'manual');
+  // Os controles mostram a curva personalizada, nao a do perfil
+  mark($('btnCurve'), s.fanMode === 'curve' && s.profile === 'custom');
+  $('kbTimeout').checked = s.kbTimeout === true;
+  $('startup').checked = s.startWithWindows;
 }
 
-langSelect.addEventListener('change', (e) => applyLanguage(e.target.value));
-cpuSlider.addEventListener('input', () => (cpuVal.textContent = `${cpuSlider.value}%`));
-gpuSlider.addEventListener('input', () => (gpuVal.textContent = `${gpuSlider.value}%`));
-
-btnAuto.addEventListener('click', async () => {
-  statusEl.textContent = translations[currentLang].applying;
-  const res = await window.predatorAPI.setFanMode(1);
-  if (res.ok) {
-    setActiveButton(btnAuto);
-    statusEl.textContent = translations[currentLang].successAuto;
-  } else {
-    statusEl.textContent = translations[currentLang].errorPrefix + res.error;
+function fillControls(s) {
+  $('cpuSlider').value = s.manual.cpu;
+  $('gpuSlider').value = s.manual.gpu;
+  curveInputs.forEach((input, i) => (input.value = s.curve[i]));
+  if (s.lighting) {
+    const l = s.lighting;
+    $('effect').value = l.effect;
+    zoneInputs.forEach((input, i) => (input.value = l.zones[i]));
+    ['color', 'brightness', 'speed', 'direction'].forEach((key) => ($(key).value = l[key]));
   }
-});
+  updateOutputs();
+  updateEffectFields();
+}
 
-btnMax.addEventListener('click', async () => {
-  statusEl.textContent = translations[currentLang].applying;
-  const res = await window.predatorAPI.setFanMode(2);
-  if (res.ok) {
-    setActiveButton(btnMax);
-    statusEl.textContent = translations[currentLang].successMax;
-  } else {
-    statusEl.textContent = translations[currentLang].errorPrefix + res.error;
-  }
-});
+function formatReading(value, unit) {
+  return value === null || value === undefined ? TEXT.notAvailable : `${value}${unit}`;
+}
 
-btnApplyManual.addEventListener('click', async () => {
-  statusEl.textContent = translations[currentLang].applying;
-  const res = await window.predatorAPI.setFanSpeed(
-    parseInt(cpuSlider.value, 10),
-    parseInt(gpuSlider.value, 10)
-  );
-  if (res.ok) {
-    setActiveButton(btnApplyManual);
-    statusEl.textContent = translations[currentLang].successManual;
-  } else {
-    statusEl.textContent = translations[currentLang].errorPrefix + res.error;
-  }
-});
+function drawGraph(history) {
+  const canvas = $('graph');
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  const min = 30;
+  const max = 100;
+  const left = 80; // espaco para os numeros da escala
+  const span = 5 * 60 * 1000;
+  const now = Date.now();
+  const y = (temp) => height - ((Math.min(max, Math.max(min, temp)) - min) / (max - min)) * height;
 
-btnSyncRgb.addEventListener('click', () => {
-  const baseColor = zoneInputs[0].value;
-  zoneInputs.forEach((input) => (input.value = baseColor));
-});
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = color('--color-rule');
+  ctx.fillStyle = color('--color-muted');
+  ctx.font = '24px Segoe UI';
+  ctx.lineWidth = 1;
+  [50, 70, 90].forEach((temp) => {
+    ctx.beginPath();
+    ctx.moveTo(left, y(temp));
+    ctx.lineTo(width, y(temp));
+    ctx.stroke();
+    ctx.fillText(`${temp}°`, 32, y(temp) + 8);
+  });
 
-btnApplyRgb.addEventListener('click', async () => {
-  statusEl.textContent = translations[currentLang].applying;
-  const colors = zoneInputs.map((i) => i.value);
-  localStorage.setItem('rgbZones', JSON.stringify(colors));
-  const res = await window.predatorAPI.setRgb(colors);
-  if (res.ok) {
-    statusEl.textContent = translations[currentLang].successRgb;
-  } else {
-    statusEl.textContent = translations[currentLang].errorPrefix + res.error;
-  }
-});
-
-// Restaura cores salvas
-const savedRgb = localStorage.getItem('rgbZones');
-if (savedRgb) {
-  try {
-    JSON.parse(savedRgb).forEach((hex, idx) => {
-      if (zoneInputs[idx]) zoneInputs[idx].value = hex;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
+  [['gpu', '--color-gpu'], ['cpu', '--color-accent']].forEach(([key, token]) => {
+    ctx.strokeStyle = color(token);
+    ctx.beginPath();
+    let last = 0;
+    history.forEach((point) => {
+      if (!(point[key] > 0)) return;
+      const x = width - ((now - point.t) / span) * (width - left);
+      // Interrompe a linha onde nao houve leitura
+      if (point.t - last > 12000) ctx.moveTo(x, y(point[key]));
+      else ctx.lineTo(x, y(point[key]));
+      last = point.t;
     });
-  } catch {}
+    ctx.stroke();
+  });
 }
 
-applyLanguage(currentLang);
-updateStats();
-setInterval(updateStats, 3000);
+function renderStats({ stats, history }) {
+  const data = stats || {};
+  $('cpuTemp').textContent = formatReading(data.cpuTemp, '°C');
+  $('gpuTemp').textContent = formatReading(data.gpuTemp, '°C');
+  $('sysTemp').textContent = formatReading(data.sysTemp, '°C');
+  $('cpuRpm').textContent = formatReading(data.cpuRpm, ' RPM');
+  $('gpuRpm').textContent = formatReading(data.gpuRpm, ' RPM');
+  drawGraph(history);
+}
+
+async function run(command) {
+  $('status').textContent = TEXT.applying;
+  try {
+    const res = await command();
+    $('status').textContent = res.ok ? TEXT.done : TEXT.errorPrefix + res.error;
+  } catch (err) {
+    $('status').textContent = TEXT.errorPrefix + err;
+  }
+}
+
+function currentLighting() {
+  return {
+    effect: $('effect').value,
+    zones: zoneInputs.map((i) => i.value),
+    color: $('color').value,
+    brightness: Number($('brightness').value),
+    speed: Number($('speed').value),
+    direction: Number($('direction').value)
+  };
+}
+
+document.querySelectorAll('[data-tab]').forEach((button) =>
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[data-tab]').forEach((b) => mark(b, b === button));
+    ['fans', 'keyboard', 'system'].forEach((name) =>
+      ($(`tab-${name}`).hidden = name !== button.dataset.tab));
+  }));
+
+document.querySelectorAll('[data-profile]').forEach((button) =>
+  button.addEventListener('click', () => run(() => api.setProfile(button.dataset.profile))));
+
+document.querySelectorAll('input[type="range"]').forEach((i) => i.addEventListener('input', updateOutputs));
+$('effect').addEventListener('change', updateEffectFields);
+$('btnAuto').addEventListener('click', () => run(() => api.setFan({ mode: 'auto' })));
+$('btnMax').addEventListener('click', () => run(() => api.setFan({ mode: 'max' })));
+$('btnManual').addEventListener('click', () => run(() => api.setFan({
+  mode: 'manual', cpu: Number($('cpuSlider').value), gpu: Number($('gpuSlider').value)
+})));
+$('btnCurve').addEventListener('click', () => run(() => api.setFan({
+  mode: 'curve', curve: curveInputs.map((i) => Number(i.value))
+})));
+// Os pontos da curva nunca diminuem
+curveInputs.forEach((input, index) => input.addEventListener('input', () => {
+  curveInputs.forEach((other, i) => {
+    if ((i < index && +other.value > +input.value) || (i > index && +other.value < +input.value)) {
+      other.value = input.value;
+    }
+  });
+  updateOutputs();
+}));
+$('btnSync').addEventListener('click', () => zoneInputs.forEach((i) => (i.value = zoneInputs[0].value)));
+$('btnRgb').addEventListener('click', () => run(() => api.setLighting(currentLighting())));
+$('kbTimeout').addEventListener('change', (e) => run(() => api.setKbTimeout(e.target.checked)));
+$('startup').addEventListener('change', (e) => run(() => api.setStartup(e.target.checked)));
+
+api.onStats(renderStats);
+api.onState(showSelection);
+
+(async () => {
+  const { settings, history } = await api.getState();
+  fillControls(settings);
+  showSelection(settings);
+  drawGraph(history);
+})();

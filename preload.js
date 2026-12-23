@@ -1,8 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('predatorAPI', {
-  setFanMode: (mode) => ipcRenderer.invoke('set-fan-mode', mode),
-  setFanSpeed: (cpu, gpu) => ipcRenderer.invoke('set-fan-speed', { cpu, gpu }),
-  getStats: () => ipcRenderer.invoke('get-stats'),
-  setRgb: (zones) => ipcRenderer.invoke('set-rgb', zones)
+  getState: () => ipcRenderer.invoke('get-state'),
+  setFan: (fan) => ipcRenderer.invoke('set-fan', fan),
+  setProfile: (name) => ipcRenderer.invoke('set-profile', name),
+  setLighting: (lighting) => ipcRenderer.invoke('set-lighting', lighting),
+  setKbTimeout: (enabled) => ipcRenderer.invoke('set-kb-timeout', enabled),
+  setStartup: (enabled) => ipcRenderer.invoke('set-startup', enabled),
+  onStats: (callback) => ipcRenderer.on('stats', (_, data) => callback(data)),
+  onState: (callback) => ipcRenderer.on('state', (_, data) => callback(data))
 });
