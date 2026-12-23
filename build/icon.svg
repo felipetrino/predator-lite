@@ -42,19 +42,19 @@
     </radialGradient>
   </defs>
 
-  <!-- Escudo externo (borda ciano) -->
+  <!-- Outer shield (cyan edge) -->
   <path d="M512 52 L898 256 L866 720 L512 968 L158 720 L126 256 Z" fill="url(#cyanBorder)" />
 
-  <!-- Base escura facetada -->
+  <!-- Dark faceted base -->
   <path d="M512 68 L512 950 L172 712 L141 264 Z" fill="url(#shieldLeft)" />
   <path d="M512 68 L883 264 L852 712 L512 950 Z" fill="url(#shieldRight)" />
 
-  <!-- Moldura interna chanfrada -->
+  <!-- Beveled inner frame -->
   <path d="M512 118 L512 898 L212 686 L184 292 Z" fill="url(#bezelLeft)" />
   <path d="M512 118 L840 292 L812 686 L512 898 Z" fill="url(#bezelRight)" />
   <path d="M512 118 L840 292 L812 686 L512 898 L212 686 L184 292 Z" fill="none" stroke="#0C1013" stroke-width="8" stroke-linejoin="miter" />
 
-  <!-- Recortes geométricos do escudo -->
+  <!-- Geometric cuts of the shield -->
   <g stroke="#0D1216" stroke-width="7" stroke-linecap="round" opacity="0.8">
     <line x1="258" y1="254" x2="314" y2="296" />
     <line x1="766" y1="254" x2="710" y2="296" />
@@ -62,11 +62,11 @@
     <line x1="756" y1="726" x2="702" y2="686" />
   </g>
 
-  <!-- Cavidade circular da ventoinha -->
+  <!-- Round fan cavity -->
   <circle cx="512" cy="512" r="292" fill="#0B0F12" />
   <circle cx="512" cy="512" r="284" fill="url(#cavityGrad)" />
 
-  <!-- 6 pás da turbina -->
+  <!-- 6 turbine blades -->
   <g transform="translate(512 512)">
     <g transform="rotate(0)">
       <path d="M -3 -68 L 22 -162 L 61 -245 Q 138 -238 190 -159 Q 118 -164 97 -125 L 36 -60 Z" fill="url(#bladeMain)" />
@@ -94,7 +94,7 @@
     </g>
   </g>
 
-  <!-- Cubo central com porca hexagonal -->
+  <!-- Center hub with hex nut -->
   <circle cx="512" cy="512" r="88" fill="#0B0F12" />
   <circle cx="512" cy="512" r="76" fill="#1CE3FF" />
   <circle cx="512" cy="512" r="62" fill="#0F1418" />

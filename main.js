@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, powerMonitor, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, powerMonitor, globalShortcut, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { execFile } = require('child_process');
 
 const powershellPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
-// Ambiente fixo: as variaveis do usuario poderiam carregar modulos ou DLLs no PowerShell elevado
+// Fixed environment: user variables could load modules or DLLs into the elevated PowerShell
 const POWERSHELL_ENV = {
   SystemRoot: 'C:\\Windows',
   windir: 'C:\\Windows',
@@ -18,18 +19,20 @@ const FAN_MAX = 2;
 const FAN_MANUAL = 3;
 const MIN_FAN_SPEED = 30;
 const WMI_TIMEOUT_MS = 10000;
+const EXIT_ACCESS_DENIED = 5;
+const RETRY_HINT = 'Try again, or restart PredatorLite if it keeps failing.';
 const POLL_MS = 3000;
 const HISTORY_MS = 5 * 60 * 1000;
 const CURVE_TEMPS = [50, 60, 70, 80];
-const CRITICAL_TEMP = 90;   // acima disso: Max
-const RECOVER_TEMP = 85;    // volta para a curva abaixo disso
+const CRITICAL_TEMP = 90;   // above this: Max
+const RECOVER_TEMP = 85;    // below this: back to the curve
 const TASK_NAME = 'PredatorLite';
 const BUTTON_KEY = 'F24';
-const BUTTON_SCAN = 0xE075;  // codigo do botao do PredatorSense no PH315-52
+const BUTTON_SCAN = 0xE075;  // code of the PredatorSense button on the PH315-52
 const F24_SCAN = 0x76;
 const EFFECTS = { static: 0, breath: 1, neon: 2, wave: 3, shifting: 4, zoom: 5 };
 
-// Perfis prontos. A 85 graus a curva chega a 100% em todos.
+// Built-in profiles. At 85 degrees every curve reaches 100%.
 const PROFILES = {
   silent: { mode: 'curve', curve: [30, 30, 45, 65] },
   balanced: { mode: 'auto' },
@@ -41,13 +44,14 @@ const DEFAULTS = {
   profile: 'balanced',
   manual: { cpu: 50, gpu: 50 },
   curve: [30, 45, 65, 85],
-  lighting: null,        // null = nao mexer no teclado
-  kbTimeout: null,       // null = nao mexer
+  lighting: null,        // null = leave the keyboard alone
+  kbTimeout: null,       // null = leave it alone
   startWithWindows: false,
-  predatorButton: false
+  predatorButton: false,
+  buttonChangedAt: 0     // when the button option changed; it only works after Windows restarts
 };
 
-// So administradores podem alterar o que esta em Program Files
+// Only administrators can change what is in Program Files
 const isProtectedInstall = () =>
   app.isPackaged && process.execPath.toLowerCase().startsWith(PROGRAM_FILES.toLowerCase());
 
@@ -56,14 +60,16 @@ let mainWindow;
 let tray;
 let isQuitting = false;
 let fansOverridden = false;
+let fansFailed = false;
+let lastFanChange = 0;
 let commandQueue = Promise.resolve();
 let history = [];
 let pollTimer = null;
 let curveState = { cpu: null, gpu: null, critical: false, failsafe: false };
 
-/* ---------- Configuracoes ---------- */
+/* ---------- Settings ---------- */
 
-// O app roda elevado: gravar em %APPDATA% permitiria redirecionar a escrita com um link
+// The app runs elevated: writing to %APPDATA% would let a link redirect the write
 function protectUserData() {
   if (!isProtectedInstall()) return;
   const dir = path.join(PROGRAM_FILES, 'PredatorLite Data');
@@ -91,12 +97,13 @@ function loadSettings() {
     for (const key of Object.keys(DEFAULTS)) {
       if (Object.hasOwn(saved, key)) settings[key] = saved[key];
     }
-  } catch { /* primeira execucao ou arquivo corrompido */ }
+  } catch { /* first run or damaged file */ }
   if (!['auto', 'max', 'manual', 'curve'].includes(settings.fanMode)) settings.fanMode = 'auto';
   if (settings.profile !== 'custom' && !Object.hasOwn(PROFILES, settings.profile)) settings.profile = 'custom';
   if (typeof settings.kbTimeout !== 'boolean') settings.kbTimeout = null;
   settings.startWithWindows = settings.startWithWindows === true;
   settings.predatorButton = settings.predatorButton === true;
+  if (!Number.isFinite(settings.buttonChangedAt)) settings.buttonChangedAt = 0;
   if (!isCurve(settings.curve)) settings.curve = [...DEFAULTS.curve];
   if (!isSpeed(settings.manual?.cpu) || !isSpeed(settings.manual?.gpu)) settings.manual = { ...DEFAULTS.manual };
   if (!isLighting(settings.lighting)) settings.lighting = null;
@@ -121,6 +128,7 @@ function runPowerShell(psScript) {
         ${psScript}
       } catch {
         [Console]::Error.WriteLine($_.Exception.Message)
+        if ($_.Exception.NativeErrorCode -eq 'AccessDenied') { exit ${EXIT_ACCESS_DENIED} }
         exit 1
       }
     `;
@@ -131,8 +139,11 @@ function runPowerShell(psScript) {
       { timeout: WMI_TIMEOUT_MS, windowsHide: true, env: POWERSHELL_ENV },
       (error, stdout, stderr) => {
         if (error) {
-          if (error.killed) return reject('WMI command timed out');
-          return reject(stderr.trim() || error.message);
+          if (error.killed) return reject(`The laptop did not answer in time. ${RETRY_HINT}`);
+          if (error.code === EXIT_ACCESS_DENIED) return reject('Windows denied access. Close PredatorLite and open it as administrator.');
+          // error.message holds the whole command: never show it on screen
+          const details = stderr.trim();
+          return reject(`Windows could not finish the command. ${RETRY_HINT}${details && ` Details: ${details}`}`);
         }
         resolve(stdout.trim());
       }
@@ -140,7 +151,7 @@ function runPowerShell(psScript) {
   });
 }
 
-// Comandos de escrita rodam um de cada vez, na ordem em que chegam
+// Write commands run one at a time, in the order they arrive
 function enqueue(task) {
   const result = commandQueue.then(task);
   commandQueue = result.catch(() => {});
@@ -151,9 +162,9 @@ const gaming = '$wmi = Get-CimInstance -Namespace root\\WMI -ClassName AcerGamin
 const call = (method, value) =>
   `Invoke-CimMethod -InputObject $wmi -MethodName ${method} -Arguments @{ gmInput = ${value} } | Out-Null`;
 
-/* ---------- Ventoinhas ---------- */
+/* ---------- Fans ---------- */
 
-// Bits 0 e 3 escolhem CPU e GPU; o modo da CPU fica nos bits 16-17 e o da GPU nos bits 22-23.
+// Bits 0 and 3 choose CPU and GPU; the CPU mode is in bits 16-17 and the GPU mode in bits 22-23.
 // Auto = 0x410009, Max = 0x820009, Manual = 0xC30009
 const fanBehavior = (mode) =>
   call('SetGamingFanBehavior', `[uint64]${(mode << 22) | (mode << 16) | 0x9}`);
@@ -173,7 +184,7 @@ function writeFanSpeed(cpu, gpu) {
   ].join('\n')));
 }
 
-// A curva do perfil nao substitui a curva personalizada
+// The profile's curve does not replace the custom curve
 const activeCurve = () => PROFILES[settings.profile]?.curve || settings.curve;
 
 function interpolate(temp) {
@@ -189,12 +200,12 @@ function interpolate(temp) {
   return 100;
 }
 
-// Curva e manual precisam da temperatura: acima de 90 graus passam para Max
+// Curve and manual need the temperature: above 90 degrees they switch to Max
 const needsTemperature = () => ['curve', 'manual'].includes(settings.fanMode);
 
 const resetCurveState = () => { curveState = { cpu: null, gpu: null, critical: false, failsafe: false }; };
 
-// Sem leitura confiavel, devolve o controle ao firmware
+// Without a reliable reading, give control back to the firmware
 async function curveFailsafe() {
   if (curveState.failsafe) return;
   await writeFanMode(FAN_AUTO);
@@ -221,7 +232,7 @@ async function regulateFans(stats) {
   const manual = settings.fanMode === 'manual';
   const cpu = manual ? settings.manual.cpu : interpolate(cpuTemp);
   const gpu = manual ? settings.manual.gpu : interpolate(gpuTemp);
-  // A curva sobe na hora; so desce se a diferenca for de 5% ou mais
+  // The curve goes up at once; it only goes down when the difference is 5% or more
   const changed = (next, last) =>
     last === null || (manual ? next !== last : next > last + 2 || next <= last - 5);
   if (curveState.critical || curveState.failsafe || changed(cpu, curveState.cpu) || changed(gpu, curveState.gpu)) {
@@ -232,41 +243,62 @@ async function regulateFans(stats) {
 
 async function applyFans() {
   resetCurveState();
-  if (settings.fanMode === 'max') return writeFanMode(FAN_MAX);
-  if (settings.fanMode === 'auto') return writeFanMode(FAN_AUTO);
-  return regulateFans(await readStats());
+  try {
+    if (settings.fanMode === 'max') await writeFanMode(FAN_MAX);
+    else if (settings.fanMode === 'auto') await writeFanMode(FAN_AUTO);
+    else await regulateFans(await readStats());
+    fansFailed = false;
+  } catch (err) {
+    fansFailed = true;
+    throw err;
+  }
+}
+
+// What the window reports when the fans do not follow the chosen mode
+function protection() {
+  if (fansFailed) return 'failed';
+  if (curveState.critical) return 'hot';
+  return curveState.failsafe ? 'noSensor' : null;
+}
+
+// If the laptop refuses the new mode, go back to the one that was in use
+async function changeFans(next) {
+  const { fanMode, profile, manual, curve } = settings;
+  const change = ++lastFanChange;
+  Object.assign(settings, next);
+  saveSettings();
+  try {
+    await applyFans();
+  } catch (err) {
+    if (change === lastFanChange) {
+      Object.assign(settings, { fanMode, profile, manual, curve });
+      saveSettings();
+      await applyFans().catch((again) => console.error('Failed to restore the previous mode:', again));
+    }
+    throw err;
+  }
 }
 
 async function setFan(next) {
+  const changes = { fanMode: next.mode, profile: next.mode === 'auto' ? 'balanced' : 'custom' };
   if (next.mode === 'manual') {
     if (!isSpeed(next.cpu) || !isSpeed(next.gpu)) throw `Fan speed must be between ${MIN_FAN_SPEED} and 100`;
-    settings.manual = { cpu: next.cpu, gpu: next.gpu };
-    settings.profile = 'custom';
+    changes.manual = { cpu: next.cpu, gpu: next.gpu };
   } else if (next.mode === 'curve') {
     if (!isCurve(next.curve)) throw 'Invalid curve: values cannot decrease';
-    settings.curve = [...next.curve];
-    settings.profile = 'custom';
-  } else if (next.mode === 'auto') {
-    settings.profile = 'balanced';
-  } else if (next.mode === 'max') {
-    settings.profile = 'custom';
-  } else {
+    changes.curve = [...next.curve];
+  } else if (next.mode !== 'auto' && next.mode !== 'max') {
     throw 'Invalid mode';
   }
-  settings.fanMode = next.mode;
-  saveSettings();
-  await applyFans();
+  await changeFans(changes);
 }
 
 async function setProfile(name) {
   if (!Object.hasOwn(PROFILES, name)) throw 'Invalid profile';
-  settings.profile = name;
-  settings.fanMode = PROFILES[name].mode;
-  saveSettings();
-  await applyFans();
+  await changeFans({ profile: name, fanMode: PROFILES[name].mode });
 }
 
-/* ---------- Sensores ---------- */
+/* ---------- Sensors ---------- */
 
 async function readStats() {
   const script = `
@@ -290,7 +322,7 @@ function send(channel, data) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
 }
 
-// Le os sensores com a janela visivel ou quando as ventoinhas dependem da temperatura
+// Read the sensors while the window is visible or when the fans depend on the temperature
 async function poll() {
   const visible = mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized();
   if (visible || needsTemperature()) {
@@ -304,16 +336,20 @@ async function poll() {
     if (stats) history.push({ t: now, cpu: stats.cpuTemp, gpu: stats.gpuTemp });
     history = history.filter((p) => now - p.t <= HISTORY_MS);
     send('stats', { stats, history });
+    const before = protection();
     try {
       await regulateFans(stats);
+      if (needsTemperature()) fansFailed = false;
     } catch (err) {
+      fansFailed = true;
       console.error('Failed to adjust the fans:', err);
     }
+    if (protection() !== before) send('state', snapshot());
   }
   if (!isQuitting) pollTimer = setTimeout(poll, POLL_MS);
 }
 
-/* ---------- Teclado ---------- */
+/* ---------- Keyboard ---------- */
 
 function hexToRgb(hex) {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -350,8 +386,8 @@ async function setLighting(lighting) {
   saveSettings();
 }
 
-// Testado no PH315-52: para reativar, o byte do brilho precisa ir junto (0x1E6400088402).
-// Para desativar, o valor aceito e 0x88402.
+// Tested on the PH315-52: to turn it back on, the brightness byte must be sent too (0x1E6400088402).
+// To turn it off, the accepted value is 0x88402.
 function writeKbTimeout(enabled) {
   return enqueue(() => runPowerShell(`
     $apge = Get-CimInstance -Namespace root\\WMI -ClassName APGeAction
@@ -376,14 +412,14 @@ async function setKbTimeout(enabled) {
   saveSettings();
 }
 
-/* ---------- Iniciar com o Windows ---------- */
+/* ---------- Start with Windows ---------- */
 
-// O PowerShell tambem trata aspas tipograficas como aspas simples
+// PowerShell also treats typographic quotes as single quotes
 const psQuote = (s) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
 
 async function setStartup(enabled) {
   if (typeof enabled !== 'boolean') throw 'Invalid value';
-  // A tarefa roda elevada sem UAC: o .exe nao pode estar numa pasta que o usuario altera
+  // The task runs elevated without UAC: the .exe must not be in a folder the user can change
   if (enabled && !isProtectedInstall()) throw 'Only available in C:\\Program Files. Uninstall the app, then install it again with the setup .exe';
   const script = enabled
     ? `
@@ -400,16 +436,16 @@ async function setStartup(enabled) {
   saveSettings();
 }
 
-/* ---------- Botao do PredatorSense ---------- */
+/* ---------- PredatorSense button ---------- */
 
-// O Windows troca o codigo do botao por F24 (Scancode Map), uma tecla que o app consegue registrar.
-// Formato: 8 bytes zerados, quantidade de entradas, entradas (novo, original) e uma entrada final zerada.
+// Windows changes the button's code to F24 (Scancode Map), a key the app can register.
+// Format: 8 zero bytes, number of entries, entries (new, original) and a final zero entry.
 function remapButton(bytes, enabled) {
   const map = Buffer.from(bytes);
   const entries = [];
   if (map.length) {
     const count = map.length >= 16 ? map.readUInt32LE(8) : 0;
-    if (count < 1 || map.length < 12 + count * 4) throw 'Windows has an unknown key remap. Nothing was changed';
+    if (count < 1 || map.length < 12 + count * 4) throw 'Windows already has key changes that PredatorLite cannot read, so nothing was changed. Undo them in the program that made them, then try again.';
     for (let i = 0; i < count - 1; i++) entries.push(map.readUInt32LE(12 + i * 4));
   }
   const ours = ((BUTTON_SCAN << 16) | F24_SCAN) >>> 0;
@@ -438,9 +474,12 @@ function writeButton(enabled) {
 function listenButton(enabled) {
   if (!enabled) return globalShortcut.unregister(BUTTON_KEY);
   if (!globalShortcut.isRegistered(BUTTON_KEY) && !globalShortcut.register(BUTTON_KEY, showWindow)) {
-    throw 'Another program is already using the F24 key';
+    throw 'Another program is already using this button. Close programs that change what keys do, then try again.';
   }
 }
+
+// Windows only reads the key changes when it restarts
+const buttonNeedsRestart = () => settings.buttonChangedAt > Date.now() - os.uptime() * 1000;
 
 async function setButton(enabled) {
   if (typeof enabled !== 'boolean') throw 'Invalid value';
@@ -451,11 +490,12 @@ async function setButton(enabled) {
     listenButton(settings.predatorButton);
     throw err;
   }
+  if (enabled !== settings.predatorButton) settings.buttonChangedAt = buttonNeedsRestart() ? 0 : Date.now();
   settings.predatorButton = enabled;
   saveSettings();
 }
 
-// Reaplica tudo ao abrir e ao voltar da suspensao
+// Apply everything again on launch and after sleep
 async function applySaved() {
   const tasks = [];
   if (settings.kbTimeout !== null) tasks.push(() => writeKbTimeout(settings.kbTimeout));
@@ -464,9 +504,10 @@ async function applySaved() {
   for (const task of tasks) {
     try { await task(); } catch (err) { console.error('Failed to reapply:', err); }
   }
+  send('state', snapshot());
 }
 
-/* ---------- Janela e bandeja ---------- */
+/* ---------- Window and tray ---------- */
 
 function getAppIcon() {
   return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
@@ -483,7 +524,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     icon: getAppIcon(),
     width: 460,
-    height: 760,
+    height: Math.min(760, screen.getPrimaryDisplay().workAreaSize.height),
     resizable: false,
     autoHideMenuBar: true,
     backgroundColor: '#0f1115',
@@ -521,10 +562,12 @@ function refreshTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open', click: showWindow },
     { type: 'separator' },
+    item('Auto', settings.fanMode === 'auto', () => setProfile('balanced')),
     item('Silent', settings.profile === 'silent', () => setProfile('silent')),
-    item('Balanced', settings.profile === 'balanced', () => setProfile('balanced')),
     item('Game', settings.profile === 'game', () => setProfile('game')),
-    item('Max (Turbo)', settings.fanMode === 'max', () => setFan({ mode: 'max' })),
+    item('Custom curve', settings.fanMode === 'curve' && settings.profile === 'custom',
+      () => setFan({ mode: 'curve', curve: settings.curve })),
+    item('Max', settings.fanMode === 'max', () => setFan({ mode: 'max' })),
     { type: 'separator' },
     { label: 'Exit', click: () => app.quit() }
   ]));
@@ -538,9 +581,14 @@ function createTray() {
   refreshTray();
 }
 
+// The saved settings and what is happening now
+const snapshot = () => ({
+  ...settings, curveInUse: activeCurve(), protection: protection(), buttonNeedsRestart: buttonNeedsRestart()
+});
+
 function publishState() {
   refreshTray();
-  send('state', settings);
+  send('state', snapshot());
 }
 
 /* ---------- IPC ---------- */
@@ -559,7 +607,7 @@ function handle(channel, fn) {
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle('get-state', () => ({ settings, history }));
+  ipcMain.handle('get-state', () => ({ settings: snapshot(), history }));
   handle('set-fan', (next) => setFan(next || {}));
   handle('set-profile', setProfile);
   handle('set-lighting', setLighting);
@@ -571,19 +619,19 @@ function registerIpcHandlers() {
 protectUserData();
 
 if (process.argv.includes('--remove-button')) {
-  // Chamado pelo desinstalador: devolve o botao ao normal, sem abrir janela
+  // Called by the uninstaller: restores the button without opening a window
   writeButton(false)
     .catch((err) => console.error('Failed to restore the button:', err))
     .finally(() => app.exit());
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  // Sem o .exe, um ID proprio evita que o Windows use o icone do atalho da versao instalada
+  // Without the .exe, a separate ID keeps Windows from using the installed version's shortcut icon
   app.setAppUserModelId(app.isPackaged ? 'com.felipetrino.predatorlite' : 'com.felipetrino.predatorlite.dev');
   app.on('second-instance', showWindow);
   app.on('before-quit', () => { isQuitting = true; clearTimeout(pollTimer); });
 
-  // Antes de encerrar, devolve as ventoinhas ao modo Auto (a escolha continua salva)
+  // Before quitting, return the fans to Auto (the choice stays saved)
   app.on('will-quit', (event) => {
     if (!fansOverridden) return;
     event.preventDefault();

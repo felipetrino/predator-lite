@@ -14,9 +14,9 @@ PredatorLite replaces the core day-to-day features of Acer PredatorSense without
 
 ## Features
 
-- **Fan profiles:** Silent, Balanced (Auto) and Game, also available from the tray.
-- **Fan modes:** Auto, Max (Turbo), manual speed (`30%`–`100%`) and a custom fan curve.
-- **Fan safety:** The fan curve reaches `100%` at 85 °C. The curve and manual speeds switch to Max at 90 °C and return to Auto if the CPU temperature cannot be read.
+- **Fan modes:** Auto, Silent, Game, your own fan curve, Max and manual speed (`30%`–`100%`). All except manual are also in the tray.
+- **Shortcuts:** `Alt+1` to `Alt+3` choose Auto, Silent or Game, `Alt+4` opens the custom curve, `Alt+5` chooses Max, `Ctrl+1` to `Ctrl+3` open the tabs and `Esc` cancels a change that is not in use yet.
+- **Fan safety:** The fan curve reaches `100%` at 85 °C. The curve and manual speeds switch to Max at 90 °C and return to Auto if the CPU temperature cannot be read. The window shows a notice while this is active.
 - **Monitoring:** CPU, GPU and system temperatures, fan RPM and a 5-minute temperature graph. While the window is hidden, readings only run if the fan curve or manual speeds are active.
 - **Keyboard lighting:** Static (4 zones), Breathing, Neon, Wave, Shifting and Zoom, with brightness, speed and direction.
 - **Keyboard timeout:** Turn the 30-second idle backlight timeout on or off.
