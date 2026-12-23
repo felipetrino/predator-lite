@@ -168,15 +168,7 @@ api.onState(showSelection);
 
 (async () => {
   const { settings, history } = await api.getState();
-  // Migra as cores salvas pelas versoes anteriores
-  const oldZones = localStorage.getItem('rgbZones');
-  if (!settings.lighting && oldZones) {
-    try {
-      JSON.parse(oldZones).forEach((hex, i) => { if (zoneInputs[i]) zoneInputs[i].value = hex; });
-    } catch { /* ignora valor invalido */ }
-  }
   fillControls(settings);
   showSelection(settings);
   drawGraph(history);
-  if (!settings.lighting && oldZones) await run(() => api.setLighting(currentLighting()));
 })();

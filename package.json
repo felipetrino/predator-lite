@@ -5,7 +5,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win"
+    "build": "electron-builder --win",
+    "test": "node --test"
   },
   "repository": {
     "type": "git",
@@ -53,19 +54,22 @@
       "LICENSE",
       "assets/icon.png"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "win": {
       "target": [
-        "portable",
         "nsis"
       ],
       "requestedExecutionLevel": "requireAdministrator"
     },
-    "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
-    },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "perMachine": true,
       "artifactName": "${productName}-${version}-setup.${ext}"
     }

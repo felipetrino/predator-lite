@@ -4,6 +4,14 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 
 const powershellPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+// Ambiente fixo: as variaveis do usuario poderiam carregar modulos ou DLLs no PowerShell elevado
+const POWERSHELL_ENV = {
+  SystemRoot: 'C:\\Windows',
+  windir: 'C:\\Windows',
+  PATH: 'C:\\Windows\\System32;C:\\Windows',
+  PSModulePath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules'
+};
+const PROGRAM_FILES = 'C:\\Program Files\\';
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 const FAN_AUTO = 1;
 const FAN_MAX = 2;
@@ -35,6 +43,10 @@ const DEFAULTS = {
   startWithWindows: false
 };
 
+// So administradores podem alterar o que esta em Program Files
+const isProtectedInstall = () =>
+  app.isPackaged && process.execPath.toLowerCase().startsWith(PROGRAM_FILES.toLowerCase());
+
 let settings = structuredClone(DEFAULTS);
 let mainWindow;
 let tray;
@@ -46,6 +58,14 @@ let pollTimer = null;
 let curveState = { cpu: null, gpu: null, critical: false, failsafe: false };
 
 /* ---------- Configuracoes ---------- */
+
+// O app roda elevado: gravar em %APPDATA% permitiria redirecionar a escrita com um link
+function protectUserData() {
+  if (!isProtectedInstall()) return;
+  const dir = path.join(PROGRAM_FILES, 'PredatorLite Data');
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath('userData', dir);
+}
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -64,9 +84,14 @@ const isLighting = (l) =>
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    settings = { ...structuredClone(DEFAULTS), ...saved };
+    for (const key of Object.keys(DEFAULTS)) {
+      if (Object.hasOwn(saved, key)) settings[key] = saved[key];
+    }
   } catch { /* primeira execucao ou arquivo corrompido */ }
   if (!['auto', 'max', 'manual', 'curve'].includes(settings.fanMode)) settings.fanMode = 'auto';
+  if (settings.profile !== 'custom' && !Object.hasOwn(PROFILES, settings.profile)) settings.profile = 'custom';
+  if (typeof settings.kbTimeout !== 'boolean') settings.kbTimeout = null;
+  settings.startWithWindows = settings.startWithWindows === true;
   if (!isCurve(settings.curve)) settings.curve = [...DEFAULTS.curve];
   if (!isSpeed(settings.manual?.cpu) || !isSpeed(settings.manual?.gpu)) settings.manual = { ...DEFAULTS.manual };
   if (!isLighting(settings.lighting)) settings.lighting = null;
@@ -98,7 +123,7 @@ function runPowerShell(psScript) {
     execFile(
       powershellPath,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-      { timeout: WMI_TIMEOUT_MS, windowsHide: true },
+      { timeout: WMI_TIMEOUT_MS, windowsHide: true, env: POWERSHELL_ENV },
       (error, stdout, stderr) => {
         if (error) {
           if (error.killed) return reject('WMI command timed out');
@@ -348,12 +373,12 @@ const psQuote = (s) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
 
 async function setStartup(enabled) {
   if (typeof enabled !== 'boolean') throw 'Invalid value';
-  if (!app.isPackaged) throw 'Only available in the built .exe (npm run build)';
-  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  // A tarefa roda elevada sem UAC: o .exe nao pode estar numa pasta que o usuario altera
+  if (enabled && !isProtectedInstall()) throw 'Only available in C:\\Program Files. Uninstall the app, then install it again with the setup .exe';
   const script = enabled
     ? `
-      $user = "$env:USERDOMAIN\\$env:USERNAME"
-      $action = New-ScheduledTaskAction -Execute ${psQuote(exe)} -Argument '--hidden'
+      $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+      $action = New-ScheduledTaskAction -Execute ${psQuote(process.execPath)} -Argument '--hidden'
       $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
       $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
       $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
@@ -476,6 +501,8 @@ function registerIpcHandlers() {
   handle('set-kb-timeout', setKbTimeout);
   handle('set-startup', setStartup);
 }
+
+protectUserData();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

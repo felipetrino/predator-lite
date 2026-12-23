@@ -21,9 +21,9 @@ PredatorLite replaces the core day-to-day features of Acer PredatorSense without
 - **Keyboard lighting:** Static (4 zones), Breathing, Neon, Wave, Shifting and Zoom, with brightness, speed and direction.
 - **Keyboard timeout:** Turn the 30-second idle backlight timeout on or off.
 - **Remembers your settings:** Fan and lighting choices are reapplied when the app opens and after sleep.
-- **Start with Windows:** Starts in the tray through a scheduled task (built `.exe` only).
+- **Start with Windows:** Starts in the tray through a scheduled task (installed version only).
 - **System tray:** Closing the window hides it. Quitting tries to restore Auto fan mode.
-- **Single instance, error reporting and UAC elevation:** Portable and installer `.exe` builds request administrator rights.
+- **Single instance, error reporting and UAC elevation:** The installed app requests administrator rights.
 
 ## Tested Hardware & Compatibility
 
@@ -43,8 +43,8 @@ Other Acer Predator models or BIOS revisions may use different sensor IDs or exp
 
 ### Pre-built Executables (Recommended)
 
-1. Download either `PredatorLite-2.2.0-portable.exe` or `PredatorLite-2.2.0-setup.exe` from the [Releases](https://github.com/felipetrino/predator-lite/releases) page.
-2. Run the executable and accept the Windows Administrator (UAC) prompt.
+1. Download `PredatorLite-2.2.0-setup.exe` from the [Releases](https://github.com/felipetrino/predator-lite/releases) page.
+2. Run the installer and accept the Windows Administrator (UAC) prompt.
    - *SmartScreen notice:* Because the binaries are not digitally signed, Windows SmartScreen will usually display an unrecognized app warning on first launch (`More info` → `Run anyway`).
 
 ### Running from Source
@@ -69,7 +69,7 @@ Open **PowerShell as Administrator** inside the project folder and run:
 npm run build
 ```
 
-Generated executables (`PredatorLite-2.2.0-portable.exe` and `PredatorLite-2.2.0-setup.exe`) will be placed in `dist/`.
+The installer (`PredatorLite-2.2.0-setup.exe`) will be placed in `dist/`.
 
 ## WMI Reference (`PH315-52`, BIOS `V1.12`)
 
@@ -99,7 +99,10 @@ predator-lite/
 ├── assets/
 │   └── icon.png       # PNG icon used for the system tray and window
 ├── build/
-│   └── icon.svg       # Vector icon used by electron-builder for Windows executables
+│   ├── icon.svg       # Vector icon used by electron-builder for Windows executables
+│   └── installer.nsh  # Removes the app data and startup task on uninstall
+├── test/
+│   └── main.test.js   # Tests for the install location and settings rules (npm test)
 ├── main.js            # Electron main process, tray, settings, fan curve, IPC and WMI calls
 ├── preload.js         # Context-isolated bridge exposing predatorAPI
 ├── index.html         # UI layout and Content Security Policy
@@ -114,7 +117,7 @@ predator-lite/
 
 ## Changelog
 
-- **`v2.2.0`** — Added fan profiles, fan curve, temperature graph, keyboard effects, keyboard timeout switch, saved settings and start with Windows; fixed the GPU fan mode, which used the wrong bits in earlier versions; the interface is now English only.
+- **`v2.2.0`** — Added fan profiles, fan curve, temperature graph, keyboard effects, keyboard timeout switch, saved settings and start with Windows; fixed the GPU fan mode, which used the wrong bits in earlier versions; the interface is now English only. Security: removed the portable build, limited start with Windows to the installed version, moved app data to an administrator-only folder, isolated PowerShell from user environment variables and disabled unused Electron runtime options.
 - **`v2.1.0`** — Raised the manual fan minimum to `30%`; restores Auto on exit; syncs the window with tray mode changes; reports PowerShell errors and timeouts; serializes hardware commands and avoids overlapping sensor reads; shows `N/A` for unavailable readings; allows a single instance; added a Content Security Policy.
 - **`v2.0.1`** — Added custom hexagonal shield icon (`build/icon.svg` and `assets/icon.png`), fixed tray and taskbar/window icons (`getAppIcon()` and `AppUserModelId`), configured `electron-builder` for Windows portable and NSIS installer `.exe` builds (`requireAdministrator`), and added vibe-coding/AI-assistance disclosure.
 - **`v2.0.0`** — Added live temperature/RPM monitoring (every 3s, paused when hidden) and 4-zone static RGB keyboard control; switched PowerShell execution to `-EncodedCommand`.
@@ -127,7 +130,8 @@ predator-lite/
 - **Fan curve:** It only works while the app is running.
 - **GPU RPM at idle:** `0 RPM` is expected when the GPU fan is stopped in Auto mode.
 - **Auto restore limits:** Auto may not be restored if the process is killed, crashes, or Windows shuts down or logs off.
-- **Start with Windows:** If you move the portable `.exe` or uninstall the app, turn the option off and on again, or off before uninstalling.
+- **Start with Windows:** Works only when the app is in `C:\Program Files`. If an earlier version was installed in another folder, uninstall it first and then install again. Uninstalling also removes the startup task.
+- **App data:** The installed version keeps its settings in `C:\Program Files\PredatorLite Data`. Updating keeps this folder and uninstalling removes it. Settings from versions before `v2.2.0` are not imported.
 - **Unsigned binaries:** Windows SmartScreen may warn before launching.
 - **Use at your own risk:** This software sends WMI commands directly to hardware. Always watch temperatures when using manual speeds or a custom curve.
 
