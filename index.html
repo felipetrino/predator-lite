@@ -7,81 +7,100 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <h1>PREDATOR LITE</h1>
-  </header>
-
-  <div class="card">
-    <div class="stats-grid">
-      <div class="stat-box">
-        <div class="stat-label cpu">CPU</div>
-        <div class="stat-value" id="cpuTemp">--°C</div>
-        <div class="stat-sub" id="cpuRpm">-- RPM</div>
+  <div class="readout">
+    <header>
+      <h1>Predator Lite</h1>
+      <div class="system">System <strong class="figure" id="sysTemp">--°C</strong></div>
+    </header>
+    <div class="temps">
+      <div class="temp">
+        <div class="temp-head"><span class="key"></span><b>CPU</b><span class="figure-sub" id="cpuRpm">-- RPM</span></div>
+        <div class="figure" id="cpuTemp">--°C</div>
       </div>
-      <div class="stat-box">
-        <div class="stat-label gpu">GPU</div>
-        <div class="stat-value" id="gpuTemp">--°C</div>
-        <div class="stat-sub" id="gpuRpm">-- RPM</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-label">System</div>
-        <div class="stat-value" id="sysTemp">--°C</div>
-        <div class="stat-sub">WMI</div>
+      <div class="temp">
+        <div class="temp-head"><span class="key gpu"></span><b>GPU</b><span class="figure-sub" id="gpuRpm">-- RPM</span></div>
+        <div class="figure" id="gpuTemp">--°C</div>
       </div>
     </div>
-    <canvas id="graph" width="780" height="180"></canvas>
-    <div class="hint">Temperatures over the last 5 minutes</div>
+    <canvas id="graph" width="888" height="152" role="img" aria-label="CPU and GPU temperatures over the last 5 minutes"></canvas>
+    <div class="hint graph-note">Temperatures over the last 5 minutes</div>
   </div>
 
   <nav class="tabs">
-    <button data-tab="fans" class="active">Fans</button>
-    <button data-tab="keyboard">Keyboard</button>
-    <button data-tab="system">System</button>
+    <button type="button" data-tab="fans" class="active" aria-pressed="true">Fans</button>
+    <button type="button" data-tab="keyboard" aria-pressed="false">Keyboard</button>
+    <button type="button" data-tab="system" aria-pressed="false">System</button>
   </nav>
 
   <section id="tab-fans">
-    <div class="card">
-      <div class="card-title">Profiles</div>
-      <div class="btn-group">
-        <button data-profile="silent">Silent</button>
-        <button data-profile="balanced">Balanced</button>
-        <button data-profile="game">Game</button>
+    <div class="group">
+      <div class="choice">
+        <h2>Profiles</h2>
+        <div class="btn-group">
+          <button type="button" data-profile="silent">Silent</button>
+          <button type="button" data-profile="balanced">Balanced</button>
+          <button type="button" data-profile="game">Game</button>
+        </div>
+      </div>
+      <div class="choice">
+        <h2>Fan mode</h2>
+        <div class="btn-group">
+          <button type="button" id="btnAuto">Auto</button>
+          <button type="button" id="btnMax">Max (Turbo)</button>
+        </div>
       </div>
     </div>
-    <div class="card">
-      <div class="card-title">Fan Mode</div>
-      <div class="btn-group">
-        <button id="btnAuto">Auto</button>
-        <button id="btnMax">Max (Turbo)</button>
+    <div class="group">
+      <div class="group-head">
+        <h2>Fan curve</h2>
+        <button type="button" id="btnCurve">Enable Curve</button>
       </div>
-    </div>
-    <div class="card">
-      <div class="card-title">Manual Control</div>
-      <label class="row"><span>CPU Fan</span><output for="cpuSlider"></output></label>
-      <input type="range" id="cpuSlider" min="30" max="100" value="50">
-      <label class="row"><span>GPU Fan</span><output for="gpuSlider"></output></label>
-      <input type="range" id="gpuSlider" min="30" max="100" value="50">
-      <button id="btnManual" class="wide">Apply Manual</button>
-    </div>
-    <div class="card">
-      <div class="card-title">Fan Curve</div>
-      <label class="row"><span>50 °C</span><output for="curve0"></output></label>
-      <input type="range" id="curve0" min="30" max="100">
-      <label class="row"><span>60 °C</span><output for="curve1"></output></label>
-      <input type="range" id="curve1" min="30" max="100">
-      <label class="row"><span>70 °C</span><output for="curve2"></output></label>
-      <input type="range" id="curve2" min="30" max="100">
-      <label class="row"><span>80 °C</span><output for="curve3"></output></label>
-      <input type="range" id="curve3" min="30" max="100">
+      <div class="faders">
+        <div class="fader">
+          <output for="curve0"></output>
+          <input type="range" id="curve0" min="30" max="100">
+          <label for="curve0">50 °C</label>
+        </div>
+        <div class="fader">
+          <output for="curve1"></output>
+          <input type="range" id="curve1" min="30" max="100">
+          <label for="curve1">60 °C</label>
+        </div>
+        <div class="fader">
+          <output for="curve2"></output>
+          <input type="range" id="curve2" min="30" max="100">
+          <label for="curve2">70 °C</label>
+        </div>
+        <div class="fader">
+          <output for="curve3"></output>
+          <input type="range" id="curve3" min="30" max="100">
+          <label for="curve3">80 °C</label>
+        </div>
+      </div>
       <div class="hint">At 85 °C it reaches 100% and at 90 °C it switches to Max. Without sensor readings it returns to Auto.</div>
-      <button id="btnCurve" class="wide">Enable Curve</button>
+    </div>
+    <div class="group">
+      <div class="group-head">
+        <h2>Manual control</h2>
+        <button type="button" id="btnManual">Apply Manual</button>
+      </div>
+      <div class="pair">
+        <div>
+          <div class="row"><label for="cpuSlider">CPU Fan</label><output for="cpuSlider"></output></div>
+          <input type="range" id="cpuSlider" min="30" max="100" value="50">
+        </div>
+        <div>
+          <div class="row"><label for="gpuSlider">GPU Fan</label><output for="gpuSlider"></output></div>
+          <input type="range" id="gpuSlider" min="30" max="100" value="50">
+        </div>
+      </div>
     </div>
   </section>
 
   <section id="tab-keyboard" hidden>
-    <div class="card">
-      <div class="card-title">Keyboard Lighting</div>
-      <label class="row"><span>Effect</span>
+    <div class="group">
+      <h2>Keyboard lighting</h2>
+      <div class="row"><label for="effect">Effect</label>
         <select id="effect">
           <option value="static">Static</option>
           <option value="breath">Breathing</option>
@@ -90,44 +109,44 @@
           <option value="shifting">Shifting</option>
           <option value="zoom">Zoom</option>
         </select>
-      </label>
-      <div id="zonesBox">
-        <div class="rgb-grid">
-          <input type="color" id="zone1" value="#00e5ff">
-          <input type="color" id="zone2" value="#00e5ff">
-          <input type="color" id="zone3" value="#00e5ff">
-          <input type="color" id="zone4" value="#00e5ff">
-        </div>
-        <button id="btnSync" class="wide">Sync Colors</button>
       </div>
-      <label class="row" id="colorBox"><span>Color</span><input type="color" id="color" value="#00e5ff"></label>
-      <label class="row"><span>Brightness</span><output for="brightness"></output></label>
+      <div id="zonesBox">
+        <div class="zones">
+          <input type="color" id="zone1" value="#00e5ff" aria-label="Zone 1, left">
+          <input type="color" id="zone2" value="#00e5ff" aria-label="Zone 2">
+          <input type="color" id="zone3" value="#00e5ff" aria-label="Zone 3">
+          <input type="color" id="zone4" value="#00e5ff" aria-label="Zone 4, right">
+        </div>
+        <button type="button" id="btnSync" class="wide">Sync Colors</button>
+      </div>
+      <div class="row" id="colorBox"><label for="color">Color</label><input type="color" id="color" value="#00e5ff"></div>
+      <div class="row"><label for="brightness">Brightness</label><output for="brightness"></output></div>
       <input type="range" id="brightness" min="10" max="100" value="100">
       <div id="motionBox">
-        <label class="row"><span>Speed</span><output for="speed"></output></label>
+        <div class="row"><label for="speed">Speed</label><output for="speed"></output></div>
         <input type="range" id="speed" min="1" max="9" value="5">
-        <label class="row" id="directionBox"><span>Direction</span>
+        <div class="row" id="directionBox"><label for="direction">Direction</label>
           <select id="direction">
-            <option value="1">Right → left</option>
-            <option value="2">Left → right</option>
+            <option value="1">Right to left</option>
+            <option value="2">Left to right</option>
           </select>
-        </label>
+        </div>
       </div>
-      <button id="btnRgb" class="wide">Apply</button>
+      <button type="button" id="btnRgb" class="wide primary">Apply</button>
     </div>
-    <div class="card">
+    <div class="group">
       <label class="check"><input type="checkbox" id="kbTimeout"><span>Turn keyboard off after 30 s idle</span></label>
     </div>
   </section>
 
   <section id="tab-system" hidden>
-    <div class="card">
+    <div class="group">
       <label class="check"><input type="checkbox" id="startup"><span>Start with Windows (in the tray)</span></label>
       <div class="hint">Works only in the installed version (setup .exe).</div>
     </div>
   </section>
 
-  <div id="status">Ready (Direct WMI)</div>
+  <div id="status" role="status">Ready (Direct WMI)</div>
 
   <script src="renderer.js"></script>
 </body>

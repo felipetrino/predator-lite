@@ -8,12 +8,20 @@ const TEXT = {
 const $ = (id) => document.getElementById(id);
 const api = window.predatorAPI;
 const zoneInputs = ['zone1', 'zone2', 'zone3', 'zone4'].map($);
+const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name);
 const curveInputs = ['curve0', 'curve1', 'curve2', 'curve3'].map($);
+
+function mark(button, on) {
+  button.classList.toggle('active', on);
+  button.setAttribute('aria-pressed', on);
+}
 
 function updateOutputs() {
   document.querySelectorAll('output[for]').forEach((out) => {
     const id = out.getAttribute('for');
-    out.textContent = id === 'speed' ? $(id).value : `${$(id).value}%`;
+    const { value, min, max } = $(id);
+    out.textContent = id === 'speed' ? value : `${value}%`;
+    $(id).style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`);
   });
 }
 
@@ -28,11 +36,11 @@ function updateEffectFields() {
 // Botoes e caixas acompanham o que esta salvo no processo principal
 function showSelection(s) {
   document.querySelectorAll('[data-profile]').forEach((b) =>
-    b.classList.toggle('active', b.dataset.profile === s.profile));
-  $('btnAuto').classList.toggle('active', s.fanMode === 'auto');
-  $('btnMax').classList.toggle('active', s.fanMode === 'max');
-  $('btnManual').classList.toggle('active', s.fanMode === 'manual');
-  $('btnCurve').classList.toggle('active', s.fanMode === 'curve');
+    mark(b, b.dataset.profile === s.profile));
+  mark($('btnAuto'), s.fanMode === 'auto');
+  mark($('btnMax'), s.fanMode === 'max');
+  mark($('btnManual'), s.fanMode === 'manual');
+  mark($('btnCurve'), s.fanMode === 'curve');
   $('kbTimeout').checked = s.kbTimeout === true;
   $('startup').checked = s.startWithWindows;
 }
@@ -61,31 +69,33 @@ function drawGraph(history) {
   const { width, height } = canvas;
   const min = 30;
   const max = 100;
+  const left = 80; // espaco para os numeros da escala
   const span = 5 * 60 * 1000;
   const now = Date.now();
   const y = (temp) => height - ((Math.min(max, Math.max(min, temp)) - min) / (max - min)) * height;
 
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = '#262c36';
-  ctx.fillStyle = '#8b949e';
-  ctx.font = '18px Segoe UI';
+  ctx.strokeStyle = color('--color-rule');
+  ctx.fillStyle = color('--color-muted');
+  ctx.font = '24px Segoe UI';
   ctx.lineWidth = 1;
   [50, 70, 90].forEach((temp) => {
     ctx.beginPath();
-    ctx.moveTo(0, y(temp));
+    ctx.moveTo(left, y(temp));
     ctx.lineTo(width, y(temp));
     ctx.stroke();
-    ctx.fillText(`${temp}°`, 4, y(temp) - 4);
+    ctx.fillText(`${temp}°`, 32, y(temp) + 8);
   });
 
-  ctx.lineWidth = 3;
-  [['cpu', '#00e5ff'], ['gpu', '#ffb547']].forEach(([key, color]) => {
-    ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
+  [['gpu', '--color-gpu'], ['cpu', '--color-accent']].forEach(([key, token]) => {
+    ctx.strokeStyle = color(token);
     ctx.beginPath();
     let last = 0;
     history.forEach((point) => {
       if (!(point[key] > 0)) return;
-      const x = width - ((now - point.t) / span) * width;
+      const x = width - ((now - point.t) / span) * (width - left);
       // Interrompe a linha onde nao houve leitura
       if (point.t - last > 12000) ctx.moveTo(x, y(point[key]));
       else ctx.lineTo(x, y(point[key]));
@@ -128,7 +138,7 @@ function currentLighting() {
 
 document.querySelectorAll('[data-tab]').forEach((button) =>
   button.addEventListener('click', () => {
-    document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b === button));
+    document.querySelectorAll('[data-tab]').forEach((b) => mark(b, b === button));
     ['fans', 'keyboard', 'system'].forEach((name) =>
       ($(`tab-${name}`).hidden = name !== button.dataset.tab));
   }));
