@@ -1,10 +1,20 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 
 let mainWindow;
 let tray;
 let isQuitting = false;
+
+const powershellPath = path.join(
+  process.env.SystemRoot || 'C:\\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe'
+);
+
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 function getAppIcon() {
   const iconPath = path.join(__dirname, 'assets', 'icon.png');
@@ -14,13 +24,18 @@ function getAppIcon() {
   }
   return icon;
 }
+
 function runWmiCommand(psScript) {
   return new Promise((resolve, reject) => {
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
-    exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`, (error, stdout, stderr) => {
-      if (error) return reject(stderr || error.message);
-      resolve(stdout.trim());
-    });
+    execFile(
+      powershellPath,
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      (error, stdout, stderr) => {
+        if (error) return reject(stderr || error.message);
+        resolve(stdout.trim());
+      }
+    );
   });
 }
 
@@ -118,7 +133,10 @@ function createWindow() {
 
 function createTray() {
   const appIcon = getAppIcon();
-  const icon = appIcon.isEmpty() ? appIcon : appIcon.resize({ width: 32, height: 32, quality: 'best' });
+  const icon = appIcon.isEmpty()
+    ? appIcon
+    : appIcon.resize({ width: 32, height: 32, quality: 'best' });
+
   tray = new Tray(icon);
   tray.setToolTip('PredatorLite');
 
@@ -143,11 +161,20 @@ app.whenReady().then(() => {
 });
 
 ipcMain.handle('set-fan-mode', async (_, mode) => {
+  if (mode !== 1 && mode !== 2) {
+    return { ok: false, error: 'Invalid fan mode' };
+  }
   try { await setFanMode(mode); return { ok: true }; }
   catch (err) { return { ok: false, error: err }; }
 });
 
-ipcMain.handle('set-fan-speed', async (_, { cpu, gpu }) => {
+ipcMain.handle('set-fan-speed', async (_, { cpu, gpu } = {}) => {
+  if (
+    !Number.isInteger(cpu) || cpu < 0 || cpu > 100 ||
+    !Number.isInteger(gpu) || gpu < 0 || gpu > 100
+  ) {
+    return { ok: false, error: 'Invalid fan speed' };
+  }
   try { await setFanSpeed(cpu, gpu); return { ok: true }; }
   catch (err) { return { ok: false, error: err }; }
 });
@@ -158,6 +185,13 @@ ipcMain.handle('get-stats', async () => {
 });
 
 ipcMain.handle('set-rgb', async (_, zones) => {
+  if (
+    !Array.isArray(zones) ||
+    zones.length !== 4 ||
+    !zones.every((hex) => typeof hex === 'string' && HEX_COLOR_REGEX.test(hex))
+  ) {
+    return { ok: false, error: 'Invalid RGB zones' };
+  }
   try { await setRgbZones(zones); return { ok: true }; }
   catch (err) { return { ok: false, error: err }; }
 });
